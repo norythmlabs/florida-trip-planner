@@ -1,6 +1,200 @@
 {
-  "model": null,
-  "generatedAt": null,
-  "criteria": null,
-  "scores": {}
+  "model": "claude-sonnet-5-6",
+  "generatedAt": "2026-12-22T16:42:34.841Z",
+  "criteria": {
+    "weights": {
+      "snorkelling": 4,
+      "beaches": 4,
+      "steak": 4,
+      "city": 4,
+      "keys": 4,
+      "nature": 4,
+      "alligators": 4
+    },
+    "custom": [],
+    "maxQueue": "low",
+    "maxThrill": "mild"
+  },
+  "scores": {
+    "south-beach": {
+      "score": 2,
+      "reason": "Combines a wide sandy beach with colourful city sights, two of your priorities, with little queuing and no thrills.",
+      "warning": "Check parking options and go early at busy times."
+    },
+    "frost-science": {
+      "score": 0,
+      "reason": "Hands-on city sight with an aquarium suits all the children, but queues may exceed your low limit.",
+      "warning": "Check ticket availability and book a timed entry if offered."
+    },
+    "cape-florida": {
+      "score": 1,
+      "reason": "Calm, shaded beach in a natural setting, an easy and relaxed choice for swimming children.",
+      "warning": "Arrive early as the park can fill. Check whether the lighthouse is open."
+    },
+    "vizcaya": {
+      "score": 0,
+      "reason": "A pleasant city sight with gardens to explore, though the villa itself may hold the children's interest only briefly.",
+      "warning": "Check opening days before going."
+    },
+    "wynwood": {
+      "score": 0,
+      "reason": "Colourful street art and places to eat add city interest, but it is a lower priority than Miami's beach district.",
+      "warning": "Book tickets for everyone, including children who enter free."
+    },
+    "little-havana": {
+      "score": 1,
+      "reason": "A short, lively city stroll with music and ice cream, offering real local character without queues.",
+      "warning": ""
+    },
+    "steak-miami": {
+      "score": 2,
+      "reason": "A classic steakhouse with waterside views of passing ships, matching your love of good steak and city scenery.",
+      "warning": "Reserve an early outdoor table."
+    },
+    "shark-valley": {
+      "score": 1,
+      "reason": "Excellent for alligators and Everglades scenery from an easy tram, though waiting may exceed your low queue limit.",
+      "warning": "Book ahead and check water levels and access."
+    },
+    "anhinga": {
+      "score": 2,
+      "reason": "A short, easy walk with superb chances of seeing alligators in natural scenery, manageable for every child.",
+      "warning": "Check for flooding. Keep children close near wildlife."
+    },
+    "airboat": {
+      "score": 1,
+      "reason": "Alligators, wetland scenery and a mild ride make a fun family outing, despite possible waiting.",
+      "warning": "Check the operator's age rules and bring ear protection."
+    },
+    "flamingo": {
+      "score": 0,
+      "reason": "Good mangrove scenery and possible crocodiles, but a long detour with less certain wildlife than easier Everglades options.",
+      "warning": "Book ahead and check the driving time."
+    },
+    "pennekamp": {
+      "score": 2,
+      "reason": "A coral reef boat trip in the Keys, ideal for your love of snorkelling and confident young swimmers.",
+      "warning": "Check minimum snorkelling age, sea conditions and facility closures."
+    },
+    "robbies": {
+      "score": 1,
+      "reason": "A quick, memorable wildlife stop in the Keys that children can enjoy without much waiting.",
+      "warning": "Watch fingers while feeding and keep children back from the edge."
+    },
+    "turtle-hospital": {
+      "score": 1,
+      "reason": "A short, engaging look at rescued sea turtles, adding wildlife interest to your time in the Keys.",
+      "warning": "Reserve a tour in advance."
+    },
+    "steak-keys": {
+      "score": 2,
+      "reason": "Brings together steak and the Keys in a relaxed setting, with seafood as an alternative.",
+      "warning": "Confirm opening hours and reserve if possible."
+    },
+    "bahia-honda": {
+      "score": 2,
+      "reason": "Beautiful sand, clear shallows and natural scenery in the Keys, covering many of your top interests at once.",
+      "warning": "Check which beaches are open, seaweed levels and water conditions."
+    },
+    "looe-key": {
+      "score": 1,
+      "reason": "Outstanding reef snorkelling for confident swimmers, though open water is more demanding than other options.",
+      "warning": "Check minimum age and sea conditions; choose a calm day."
+    },
+    "dry-tortugas": {
+      "score": 0,
+      "reason": "Superb snorkelling, beach and fort, but a very long day with lengthy sea crossings may tire the children.",
+      "warning": "Book months ahead and consider seasickness."
+    },
+    "fort-zachary": {
+      "score": 2,
+      "reason": "Beach, shore snorkelling and a historic fort in Key West give the whole family plenty to enjoy.",
+      "warning": "Bring water shoes. No lifeguard; check currents and conditions."
+    },
+    "key-west-sunset": {
+      "score": 2,
+      "reason": "Old-town streets, roaming chickens and street performers combine your interest in the Keys and city sights.",
+      "warning": "Check sunset time and arrange parking early."
+    },
+    "key-west-butterfly": {
+      "score": 0,
+      "reason": "A gentle, short nature stop in Key West, but less central to your interests than beaches and reefs.",
+      "warning": "Check last entry time."
+    },
+    "hollywood-beach": {
+      "score": 0,
+      "reason": "An easy family beach with bikes and playgrounds, though other options offer more natural beauty or snorkelling.",
+      "warning": "Check bike sizes for the children."
+    },
+    "water-taxi": {
+      "score": 0,
+      "reason": "A relaxed way to see canals and yachts, but a modest city sight compared with Miami or Key West.",
+      "warning": "Check the current timetable and stops."
+    },
+    "butterfly-world": {
+      "score": 0,
+      "reason": "Colourful and child-friendly with hand-fed parrots, but not closely linked to your main nature interests.",
+      "warning": "Check opening days; tickets are sold at the door."
+    },
+    "steak-lauderdale": {
+      "score": 1,
+      "reason": "A long-running family steakhouse that suits your love of steak if you are on the Atlantic coast.",
+      "warning": "Check opening days and hours."
+    },
+    "blue-heron": {
+      "score": 0,
+      "reason": "Fascinating shore snorkelling with rays and statues, but strict tide timing and currents make it trickier with children.",
+      "warning": "Snorkel only around high tide and check currents and conditions."
+    },
+    "loggerhead": {
+      "score": 0,
+      "reason": "A short, child-friendly turtle visit near a beach, though it overlaps with the turtle hospital in the Keys.",
+      "warning": ""
+    },
+    "blowing-rocks": {
+      "score": 0,
+      "reason": "Striking natural coastline, but the spectacle depends on conditions and it is not mainly a swimming beach.",
+      "warning": "Check tide and swell; take care on sharp rocks."
+    },
+    "kennedy": {
+      "score": 0,
+      "reason": "Fascinating rockets and exhibits for children, but a long drive from Miami with possible queues.",
+      "warning": "Check the launch calendar and book ahead."
+    },
+    "cocoa-beach": {
+      "score": -1,
+      "reason": "A pleasant surf beach, but far from Miami, with cooler water and no snorkelling highlight.",
+      "warning": "Check water temperature and surf conditions."
+    },
+    "merritt-island": {
+      "score": 1,
+      "reason": "Alligators, birds and marsh scenery from your car, with no queues, if you head up to Cape Canaveral.",
+      "warning": "Check the drive is open."
+    },
+    "blue-spring": {
+      "score": -1,
+      "reason": "Manatees are appealing, but it is a long detour with possible queues and no swimming with them.",
+      "warning": "Check entry reservation rules before travelling."
+    },
+    "kelly-park": {
+      "score": -1,
+      "reason": "A scenic float, but a long detour in cool water with possible queues and limited entry.",
+      "warning": "Check booking, ring rules and child height or age requirements."
+    },
+    "gatorland": {
+      "score": 1,
+      "reason": "Plenty of alligators, boardwalks and feeding shows for all the children, without big theme park queues or intense rides.",
+      "warning": "Check show times; zip line has participation limits."
+    },
+    "wild-florida": {
+      "score": 1,
+      "reason": "Pairs an airboat ride for alligator spotting with an easy drive-through safari, though it is far from Miami.",
+      "warning": "Check airboat rules for children and bring ear protection."
+    },
+    "animal-kingdom": {
+      "score": -1,
+      "reason": "Animals and shows would appeal to the children, but crowds and queues clearly exceed your low limit.",
+      "warning": "Check crowd forecasts, height rules and booking options."
+    }
+  }
 }
