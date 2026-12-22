@@ -1,0 +1,41 @@
+# Florida trip planner
+
+A small website for choosing holiday activities as a family and working out where to stay.
+
+- **Choose:** 36 activities. Two parents and Claude Sonnet each score them on five levels.
+- **Our trip:** the activities that fit, the hotel areas, and a day-by-day outline.
+
+Votes and names stay in the browser. They are not uploaded, so use one device, and download a backup now and then.
+
+## Set up (once)
+
+1. On your GitHub account, create a **public** repository with the default branch `main`.
+2. Upload everything in this folder, **including the `.github` folder**. If you use the web page, drag the folder's contents into "Add file > Upload files". **Never upload a `.env` file**: it holds your API key, and the web page does not apply `.gitignore`. Leave out backups of your votes too.
+3. In **Settings > Pages**, set Source to **GitHub Actions**.
+4. In **Settings > Secrets and variables > Actions**, add two repository secrets:
+   - `ANTHROPIC_API_KEY`: a key from the [Claude Console](https://platform.claude.com/). Set a low spending limit there.
+   - `FAMILY_CONTEXT`: a few private sentences about the family, such as the children's ages and how well they swim. Sonnet reads this, but it is not published.
+5. In the **Actions** tab, open **Publish site** and choose **Run workflow**. The address of the site appears in the finished run.
+
+## Refresh the AI scores
+
+On the Choose page, open **What matters to us**, adjust the sliders and press **Refresh AI scores**. GitHub opens with a filled-in issue: submit it while signed in as the repository owner. The new scores appear after two or three minutes.
+
+Issues are public, so keep personal details out of custom criteria. If a run fails, the old scores stay and the issue gets a comment.
+
+## How the trip is chosen
+
+- The three opinions count equally. A "No way" from a parent removes the activity.
+- 11 nights, at least 2 per hotel, up to 5 hotels, starting and ending within 2 hours of Miami airport.
+- Day trips stay within 2 hours of driving there and back. Hotel moves stay within 4 hours.
+- Each full day holds one main and one light activity. One day is kept free.
+- The app recommends the fewest hotels that reach 90% of the best score. You can change the 90%.
+
+Driving times in `data/places.json` are estimates. Prices, opening days and closures in `data/activities.json` change, so check each website before booking.
+
+## Change things
+
+- Activities: `data/activities.json`. Tests expect 36.
+- Nights, driving limits, hotel areas, driving times: `data/places.json`.
+- Tests: `npm test` (Node 22 or later).
+- Local preview: `python -m http.server`, then open `http://localhost:8000`.
