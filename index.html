@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Choose activities · Florida planner</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/choose.js"></script>
+</head>
+<body>
+  <header class="top">
+    <strong>Florida planner</strong>
+    <nav><a href="index.html" aria-current="page">Choose</a><a href="plan.html">Our trip</a></nav>
+  </header>
+  <main>
+    <h1>What do we want to do?</h1>
+    <p class="lead">There are about twice as many ideas here as will fit. Vote on each one, then see what works on <a href="plan.html">Our trip</a>.</p>
+    <div id="notice" role="status"></div>
+
+    <section class="voter" aria-label="Who is voting">
+      <div id="voters" class="segmented" role="group" aria-label="Voting as"></div>
+      <p id="progress"></p>
+    </section>
+
+    <details class="panel" id="criteria-panel">
+      <summary>What matters to us <span id="ai-status"></span></summary>
+      <div id="criteria"></div>
+    </details>
+
+    <details class="panel">
+      <summary>Names and backup</summary>
+      <div id="settings"></div>
+    </details>
+
+    <section class="filters" aria-label="Filters">
+      <label>Area <select id="f-area"><option value="">All areas</option></select></label>
+      <label>Type <select id="f-type"><option value="">All</option><option value="main">Main (half day or more)</option><option value="light">Light (1 to 3 hours)</option></select></label>
+      <label class="check"><input type="checkbox" id="f-todo"> Not voted yet</label>
+    </section>
+    <p id="count" role="status"></p>
+    <div id="cards" class="cards"></div>
+  </main>
+  <noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

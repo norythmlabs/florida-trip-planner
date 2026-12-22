@@ -1,0 +1,14 @@
+{
+  "weights": {
+    "snorkelling": 4,
+    "beaches": 4,
+    "steak": 4,
+    "city": 4,
+    "keys": 4,
+    "nature": 4,
+    "alligators": 4
+  },
+  "custom": [],
+  "maxQueue": "low",
+  "maxThrill": "mild"
+}

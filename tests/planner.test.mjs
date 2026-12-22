@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { bestPlans, buildPlan, combine, driveTimes, isEligible, nightSplits, recommend, routes } from '../js/planner.js';
+
+const load = f => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
+const places = load('places.json');
+const activities = load('activities.json');
+const t = driveTimes(places.edges);
+
+// Repeatable pseudo-random votes.
+function votes(seed) {
+  let x = seed;
+  const next = () => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor(x / 2147483648 * 5) - 2; };
+  return activities.map(a => combine(a, { ai: next(), p1: next(), p2: next() }));
+}
+
+function checkRules(plan) {
+  const { limits, airport } = places;
+  assert.equal(plan.nights.reduce((a, b) => a + b, 0), places.nights);
+  assert.ok(plan.nights.every(n => n >= limits.minNights));
+  assert.equal(plan.days.length, places.nights + 1);
+  assert.equal(new Set(plan.route).size, plan.route.length);
+  assert.ok(t[airport][plan.route[0]] <= limits.airport);
+  assert.ok(t[plan.route.at(-1)][airport] <= limits.airport);
+  assert.equal(plan.days.filter(d => d.kind === 'rest').length, 1);
+  for (const d of plan.days) {
+    assert.ok(d.drive <= (d.kind === 'move' ? limits.transfer : limits.dayTrip), `${d.kind} ${d.drive}`);
+    assert.ok(d.items.filter(a => a.type === 'main').length <= (d.kind === 'full' ? 1 : 0));
+    assert.ok(d.items.length <= (d.kind === 'full' ? 2 : d.kind === 'move' ? 1 : 0));
+    if (d.items.some(a => a.fullDay)) assert.equal(d.items.length, 1);
+  }
+  const ids = plan.chosen.map(a => a.id);
+  assert.equal(new Set(ids).size, ids.length, 'no duplicates');
+  assert.ok(plan.chosen.every(isEligible));
+}
+
+test('three opinions count equally', () => {
+  assert.equal(combine({}, { ai: 2, p1: 1, p2: 0 }).score, 1);
+  assert.equal(combine({}, { ai: 0, p1: 2, p2: 1 }).score, 1);
+});
+
+test('missing opinions are left out and flagged', () => {
+  const c = combine({}, { ai: undefined, p1: 2, p2: 1 });
+  assert.equal(c.score, 1.5);
+  assert.equal(c.complete, false);
+  assert.equal(isEligible(combine({}, {})), false);
+});
+
+test('a parent can veto, the AI cannot', () => {
+  assert.equal(isEligible(combine({}, { ai: 2, p1: -2, p2: 2 })), false);
+  assert.equal(isEligible(combine({}, { ai: 2, p1: 2, p2: -2 })), false);
+  assert.equal(isEligible(combine({}, { ai: -2, p1: 2, p2: 2 })), true);
+});
+
+test('night splits respect the minimum', () => {
+  assert.equal(nightSplits(11, 1, 2).length, 1);
+  assert.equal(nightSplits(11, 5, 2).length, 5);
+  assert.deepEqual(nightSplits(3, 2, 2), []);
+});
+
+test('routes never exceed the transfer limit', () => {
+  const all = routes(places, t);
+  assert.ok(all.length > 100);
+  for (const r of all) for (let i = 1; i < r.length; i++) assert.ok(t[r[i - 1]][r[i]] <= 240);
+});
+
+test('every best plan obeys the rules for varied votes', () => {
+  for (const seed of [1, 7, 42]) {
+    const plans = bestPlans(votes(seed), places);
+    assert.equal(plans.length, 5);
+    plans.forEach(checkRules);
+  }
+});
+
+test('the assignment is as good as trying every combination on a small case', () => {
+  const pool = votes(5).filter(isEligible).filter(a => a.type === 'main').slice(0, 7).sort((a, b) => b.score - a.score);
+  const route = ['miami', 'key-largo'];
+  const plan = buildPlan(route, [2, 9], pool, { ...places, nights: 11 }, t);
+  const cap = { miami: 1, 'key-largo': 8 };
+  let best = 0;
+  const walk = (i, left, sum) => {
+    if (i === pool.length) { best = Math.max(best, sum); return; }
+    walk(i + 1, left, sum);
+    for (const b of route) if (left[b] && 2 * t[b][pool[i].place] <= 120) walk(i + 1, { ...left, [b]: left[b] - 1 }, sum + pool[i].score);
+  };
+  walk(0, cap, 0);
+  assert.ok(Math.abs(plan.value - best) < 1e-9, `${plan.value} vs ${best}`);
+});
+
+test('recommends the fewest hotels that reach the threshold', () => {
+  const p = (n, value) => ({ route: Array(n).fill('x'), value });
+  const plans = [p(1, 10), p(2, 18.5), p(3, 20)];
+  assert.equal(recommend(plans, 0.9).route.length, 2);
+  assert.equal(recommend(plans, 1).route.length, 3);
+  assert.equal(recommend(plans, 0.5).route.length, 1);
+  assert.equal(recommend([], 0.9), null);
+});
+
+test('no plan when nothing is liked', () => {
+  assert.deepEqual(bestPlans(activities.map(a => combine(a, { p1: -1 })), places), []);
+});
