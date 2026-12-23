@@ -2,7 +2,8 @@
 
 A small website for choosing holiday activities as a family and working out where to stay.
 
-- **Choose:** 36 activities. Two parents and Claude Sonnet each score them on five levels. A map follows the scrolling: point at an activity, or tap it on a phone, to highlight its pin. Pins show the votes of the selected parent: green for "Like it" and "Must do", orange for "Don't mind", red for "Rather not" and "No way", white for no vote yet.
+- **Choose:** 36 activities. Two parents and Claude Sonnet each score them on five levels. A map follows the scrolling: point at an activity, or tap it on a phone, to highlight its pin, or click a pin to go to its activity. Pins show the votes of the selected parent: green for "Like it" and "Must do", orange for "Don't mind", red for "Rather not" and "No way", white for no vote yet.
+- **Compare:** the same activities with both parents' scores, the AI's score and the average, highest first. The pins show the average, rounded to the nearest answer.
 - **Our trip:** the activities that fit, the hotel areas, and a day-by-day outline.
 
 Votes and names stay in the browser. They are not uploaded, so use one device, and download a backup now and then. The map pictures come from OpenStreetMap, which therefore sees the IP address of anyone who opens the Choose page.
@@ -25,7 +26,7 @@ Issues are public, so keep personal details out of custom criteria. If a run fai
 
 ## How the trip is chosen
 
-- The three opinions count equally. A "No way" from a parent removes the activity.
+- The three opinions count equally: the planner looks for the trip with the highest total of average scores. A "No way" from a parent removes the activity.
 - 11 nights, at least 2 per hotel, up to 5 hotels, starting and ending within 2 hours of Miami airport.
 - Day trips stay within 2 hours of driving there and back. Hotel moves stay within 4 hours.
 - Each full day holds one main and one light activity. One day is kept free.

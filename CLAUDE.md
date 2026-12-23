@@ -16,11 +16,11 @@ A static website (plain HTML, CSS and ES modules, no build step or linter) where
 
 ## Architecture
 
-**Pages.** `index.html` (Choose) and `plan.html` (Our trip) are mostly empty containers. Their scripts, `js/choose.js` and `js/plan.js`, load `data/*.json` and fill elements by id, so ids must be renamed in both places. Votes, names and settings live only in the browser, through `js/store.js`, which also validates backups (`florida-votes-*.json`, ignored by git) and holds the helpers both pages share. Changing its `KEY` would abandon everyone's saved votes. Its criteria limits must match `parseCriteria` in `scripts/score.mjs`.
+**Pages.** `index.html` (Choose), `compare.html` (Compare) and `plan.html` (Our trip) are mostly empty containers. Their scripts, `js/choose.js`, `js/compare.js` and `js/plan.js`, load `data/*.json` and fill elements by id, so ids must be renamed in both places. Votes, names and settings live only in the browser, through `js/store.js`, which also validates backups (`florida-votes-*.json`, ignored by git) and holds the helpers the pages share. `js/card.js` holds the parts of a card common to Choose and Compare. Changing its `KEY` would abandon everyone's saved votes. Its criteria limits must match `parseCriteria` in `scripts/score.mjs`.
 
-**Map.** `js/map.js` draws one pin per activity with Leaflet 1.9.4, a copy of which is in `js/vendor/leaflet/`. It is a classic script that sets `window.L`, so `index.html` loads it before `choose.js`. If it does not load, the map is hidden and the page works without it. Pin colours show the selected parent's votes (green yes, orange "Don't mind", red no, white no vote), so a highlighted pin changes only its size and edge. The map sticks below the voter strip, whose measured height is in the CSS variable `--voter-height`. Tiles come from OpenStreetMap: its policy requires the visible credit and forbids prefetching. `tests/map.test.mjs` covers only the coordinates, so check hovering and scrolling in a browser.
+**Map.** `js/map.js` draws one pin per activity with Leaflet 1.9.4, a copy of which is in `js/vendor/leaflet/`. It is a classic script that sets `window.L`, so `index.html` loads it before `choose.js`. If it does not load, the map is hidden and the page works without it. Pin colours show the selected parent's votes on Choose and the average on Compare (green yes, orange "Don't mind", red no, white no vote), so a highlighted pin changes only its size and edge. Clicking a pin scrolls to its card and resets the filters if they hide it. The map sticks below the voter strip, whose measured height is in the CSS variable `--voter-height`. Tiles come from OpenStreetMap: its policy requires the visible credit and forbids prefetching. `tests/map.test.mjs` covers only the coordinates, so check hovering and scrolling in a browser.
 
-**Planner.** `js/planner.js` holds the trip logic, and the tests import it directly under Node, so keep the DOM out of it. It works from the neighbour-to-neighbour driving times and the limits in `data/places.json`. The AI and the two parents count equally, but only a parent's -2 is a veto. `buildPlan` assigns main activities by matching, not greedily, and a test compares it with brute force.
+**Planner.** `js/planner.js` holds the trip logic, and the tests import it directly under Node, so keep the DOM out of it. It works from the neighbour-to-neighbour driving times and the limits in `data/places.json`. The AI and the two parents count equally, but only a parent's -2 is a veto. Compare and Our trip both take averages from `combine`, so keep it that way; `averageLevel` rounds one to a level for its colour. `buildPlan` assigns main activities by matching, not greedily, and a test compares it with brute force.
 
 **AI scoring.** The site has no backend, so a GitHub issue carries the request:
 
@@ -29,7 +29,7 @@ A static website (plain HTML, CSS and ES modules, no build step or linter) where
 3. `scripts/score.mjs` validates the criteria, calls Sonnet and checks that every activity is scored exactly once. An unusable reply is retried once; API errors are left to the SDK's own retries. Nothing is written unless every check passes.
 4. The workflow commits `data/ai-scores.json`, then calls `deploy.yml` directly, because commits made by a workflow do not trigger it.
 
-`deploy.yml` runs the tests, then publishes only `index.html`, `plan.html`, `css/`, `js/` and `data/`. A new top-level file or folder must be added to its `cp` line.
+`deploy.yml` runs the tests, then publishes only `index.html`, `compare.html`, `plan.html`, `css/`, `js/` and `data/`. A new top-level file or folder must be added to its `cp` line.
 
 ## Data rules
 

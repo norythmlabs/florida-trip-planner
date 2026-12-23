@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!--
+    compare.html: the "Compare" page, between voting and planning.
+
+    Shows the same activities as index.html, with both parents' scores, the AI's score and the
+    average. Like the other pages it is mostly empty boxes with ids, filled in by js/compare.js.
+    The ids "map", "browse" and "cards" and the class "voter" are also used by js/map.js, so they
+    must be the same here and in index.html. Rename one and Florida sinks without a trace.
+
+    .github/workflows/deploy.yml lists every page by name. A page missing there is not published.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Compare scores · Florida planner</title>
+  <link rel="icon" href="data:,">
+  <!-- Leaflet's styles before ours, and its script before our module. See index.html for why. -->
+  <link rel="stylesheet" href="js/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/compare.js"></script>
+</head>
+<body>
+  <header class="top">
+    <strong>Florida planner</strong>
+    <nav><a href="index.html">Choose</a><a href="compare.html" aria-current="page">Compare</a><a href="plan.html">Our trip</a></nav>
+  </header>
+
+  <main class="wide">
+    <h1>What do we all think?</h1>
+    <p class="lead">Both parents and the AI count equally. The average colours the map and decides what goes into <a href="plan.html">Our trip</a>. To change a vote, go back to <a href="index.html">Choose</a>.</p>
+    <div id="notice" role="status"></div>
+
+    <section class="filters" aria-label="Filters">
+      <label>Area <select id="f-area"><option value="">All areas</option></select></label>
+      <label>Type <select id="f-type"><option value="">All</option><option value="main">Main (half day or more)</option><option value="light">Light (1 to 3 hours)</option></select></label>
+    </section>
+    <p id="count" role="status"></p>
+
+    <!-- The strip that stays at the top while scrolling. On the Choose page it holds the voter
+         buttons. Here it only says how far each parent has got, with no pressure whatsoever. -->
+    <section class="voter" aria-label="Voting progress"><p id="progress"></p></section>
+
+    <!-- The map and the cards, laid out exactly as on the Choose page. -->
+    <div id="browse">
+      <div id="map" role="region" aria-label="Map of the activities, coloured by average score" hidden></div>
+      <div id="cards" class="cards"></div>
+    </div>
+  </main>
+  <noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

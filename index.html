@@ -22,8 +22,10 @@
       css/style.css   the looks, shared with plan.html
       js/choose.js    everything that moves on this page
       js/store.js     votes and settings, saved in this browser only
+      js/card.js      the description on each card, shared with compare.html
       js/map.js       the map and its pins, drawn with js/vendor/leaflet
-      plan.html       the other page, which turns the votes into a trip
+      compare.html    the next page, which shows everyone's scores and the average
+      plan.html       the last page, which turns the votes into a trip
 
     Good to know:
       js/choose.js finds its boxes by id. Rename an id here without renaming it there, and
@@ -62,12 +64,12 @@
 </head>
 <body>
 
-  <!-- ===== Top bar: the same on both pages, so nobody gets lost ===== -->
+  <!-- ===== Top bar: the same on every page, so nobody gets lost ===== -->
   <header class="top">
     <strong>Florida planner</strong>
     <!-- aria-current="page" marks the page we are on. Screen readers announce it, and the
-         stylesheet uses it to highlight the link. In plan.html it sits on the other link. -->
-    <nav><a href="index.html" aria-current="page">Choose</a><a href="plan.html">Our trip</a></nav>
+         stylesheet uses it to highlight the link. Each page puts it on its own link. -->
+    <nav><a href="index.html" aria-current="page">Choose</a><a href="compare.html">Compare</a><a href="plan.html">Our trip</a></nav>
   </header>
 
   <!-- "wide" makes room for the map beside the cards on a large screen. -->
@@ -75,7 +77,7 @@
     <h1>What do we want to do?</h1>
     <!-- "About twice as many" is deliberate: having to choose is the whole point of voting.
          Doing everything would need a second holiday, which is a different app. -->
-    <p class="lead">There are about twice as many ideas here as will fit. Vote on each one, then see what works on <a href="plan.html">Our trip</a>.</p>
+    <p class="lead">There are about twice as many ideas here as will fit. Vote on each one, <a href="compare.html">compare</a> your scores, then see what works on <a href="plan.html">Our trip</a>.</p>
 
     <!-- Messages from the app, such as "Backup restored" or a warning that votes are not being
          saved. role="status" makes screen readers read new messages aloud. Empty until needed. -->

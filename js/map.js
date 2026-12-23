@@ -1,7 +1,8 @@
 /*
  * map.js: Florida, with 36 pins in it.
  *
- * Draws the map on the Choose page and highlights one pin at a time. js/choose.js decides which.
+ * Draws the map on the Choose and Compare pages, and highlights the pin of the activity you point at.
+ * Each page decides what the pin colours mean: one person's votes, or the average.
  *
  * Leaflet (js/vendor/leaflet) does the hard work. It is an old-school script that creates a
  * global called L, so index.html loads it before our modules. The map pictures come from
@@ -22,10 +23,11 @@ const PIN = [22, 26];
  *
  * @param {HTMLElement} element     The box to draw in. It must be visible, because Leaflet measures it.
  * @param {object[]} activities     Each needs an id, a name, and its lat and lng.
+ * @param {(id: string) => void} onPick Called with the activity's id when its pin is clicked or tapped.
  * @returns {{ highlight: (id: string) => void, clear: () => void, showVotes: (votes: object) => void } | null}
  *   Null if Leaflet did not load. The page must then carry on without a map, as people did for centuries.
  */
-export function createMap(element, activities) {
+export function createMap(element, activities, onPick) {
   const L = window.L;
   if (!L) return null;
 
@@ -59,6 +61,7 @@ export function createMap(element, activities) {
     // "auto" puts the name on the side with more room, so it is not cut off at the edge.
     // The offset clears the highlighted pin, which is wider than a normal one.
     pin.bindTooltip(label, { direction: 'auto', offset: [20, -16], className: 'pin-name' });
+    pin.on('click', () => onPick(a.id));
     return [a.id, pin.addTo(map)];
   }));
 
@@ -98,10 +101,11 @@ export function createMap(element, activities) {
   }
 
   /**
-   * Colour every pin by one person's votes: green for yes, orange for "Don't mind", red for no,
+   * Colour every pin by its level: green for yes, orange for "Don't mind", red for no,
    * and white for no vote yet. The colours themselves are in css/style.css.
    *
-   * @param {Object<string, number>} votes Activity id to vote, from -2 to 2. No entry means no vote.
+   * @param {Object<string, number|undefined>} votes Activity id to level, from -2 to 2. No entry, or
+   *   undefined, means no vote.
    */
   function showVotes(votes) {
     for (const [id, pin] of pins) {
@@ -116,4 +120,75 @@ export function createMap(element, activities) {
   }
 
   return { highlight, clear, showVotes };
+}
+
+/**
+ * Show the map and connect it to the cards, so that pointing at an activity highlights its pin.
+ * Used by the Choose and Compare pages, which share the ids "map", "browse" and "cards".
+ *
+ * @param {object[]} activities See createMap.
+ * @returns {object|null} The result of createMap, or null if the map could not be drawn. It is then
+ *   hidden, and the rest of the page works without it.
+ */
+export function startMap(activities) {
+  const $ = id => document.getElementById(id);
+  let map = null;
+  /** Scroll to the card of the pin that was clicked, and mark it so that it is easy to spot. */
+  const goTo = id => {
+    const find = () => document.getElementById(`a-${id}`);
+    if (!find()) {
+      // A filter is hiding the card. Reset them all, because a click that does nothing looks broken.
+      // The "change" event makes the page redraw its list. Compare has no "Not voted yet" box.
+      for (const name of ['f-area', 'f-type']) $(name).value = '';
+      if ($('f-todo')) $('f-todo').checked = false;
+      $('f-area').dispatchEvent(new Event('change'));
+    }
+    document.querySelector('.card.picked')?.classList.remove('picked');
+    const card = find();
+    card.classList.add('picked');
+    // The space for the sticky strip and map comes from scroll-margin-top in css/style.css.
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    // Last, because redrawing the list clears the highlight.
+    map.highlight(id);
+  };
+  const box = $('map'), browse = $('browse'), cards = $('cards');
+  try {
+    // Leaflet measures the box, so it must have its final size before the map is created.
+    box.hidden = false;
+    browse.classList.add('with-map');
+    map = createMap(box, activities, goTo);
+  } catch (e) {
+    console.error(e);
+  }
+  if (!map) {
+    box.hidden = true;
+    browse.classList.remove('with-map');
+    return null;
+  }
+
+  // The map sticks just below the voter strip. The strip grows when long names wrap onto a second
+  // line, so measure it instead of guessing. Guessing is for how long the drive to Key West takes.
+  const strip = document.querySelector('.voter');
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--voter-height', `${strip.offsetHeight}px`);
+  }).observe(strip);
+
+  // One set of listeners on the whole list, not one per card: they survive every redraw.
+  const show = e => {
+    // Both pages give each card the id "a-" followed by the activity's own id.
+    const node = e.target.closest('.card');
+    // In the gap between two cards, keep the last pin. Clearing it would make the map flicker.
+    if (node) map.highlight(node.id.slice(2));
+  };
+  // Fingers also fire pointerover, when they are only trying to scroll. They use click instead.
+  cards.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') show(e); });
+  cards.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') map.clear(); });
+  cards.addEventListener('click', show);
+  // The same help for people who travel by Tab key.
+  cards.addEventListener('focusin', show);
+  cards.addEventListener('focusout', e => {
+    if (e.relatedTarget && !cards.contains(e.relatedTarget)) map.clear();
+  });
+  return map;
 }

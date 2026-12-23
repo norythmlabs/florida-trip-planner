@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bestPlans, buildPlan, combine, driveTimes, isEligible, nightSplits, recommend, routes } from '../js/planner.js';
+import { averageLevel, bestPlans, buildPlan, combine, driveTimes, isEligible, nightSplits, recommend, routes } from '../js/planner.js';
 
 const load = f => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
 const places = load('places.json');
@@ -51,6 +51,16 @@ test('a parent can veto, the AI cannot', () => {
   assert.equal(isEligible(combine({}, { ai: 2, p1: -2, p2: 2 })), false);
   assert.equal(isEligible(combine({}, { ai: 2, p1: 2, p2: -2 })), false);
   assert.equal(isEligible(combine({}, { ai: -2, p1: 2, p2: 2 })), true);
+});
+
+test('an average is rounded to the nearest level, the same way for likes and dislikes', () => {
+  // The Compare page takes its colours from this: 1 and 2 green, 0 orange, -1 and -2 red.
+  const third = combine({}, { ai: 1, p1: 0, p2: 0 }).score;
+  for (const [score, level] of [[2, 2], [5 / 3, 2], [1, 1], [0.5, 1], [third, 0], [0, 0], [-0.5, -1], [-2 / 3, -1], [-2, -2]]) {
+    assert.ok(averageLevel(score) === level, `${score} gives ${averageLevel(score)}`);
+  }
+  assert.equal(averageLevel(null), undefined);
+  assert.equal(averageLevel(undefined), undefined);
 });
 
 test('night splits respect the minimum', () => {

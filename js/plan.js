@@ -27,7 +27,7 @@ function votesTable(list, caption) {
   const cell = v => el('td', { className: v === undefined ? 'none' : `t${v}` }, v === undefined ? 'None' : levelLabel(v));
   return el('div', { className: 'scroll' }, el('table', { className: 'votes-table' },
     el('caption', {}, caption),
-    el('thead', {}, el('tr', {}, ['Activity', state.names.p1, state.names.p2, 'Sonnet', 'Score'].map(h => el('th', { scope: 'col' }, h)))),
+    el('thead', {}, el('tr', {}, ['Activity', state.names.p1, state.names.p2, 'Sonnet', 'Average'].map(h => el('th', { scope: 'col' }, h)))),
     el('tbody', {}, list.map(a => el('tr', {},
       el('th', { scope: 'row' }, a.name, el('small', {}, ` ${a.area}, ${money(a.cost)}`)),
       cell(a.votes.p1), cell(a.votes.p2), cell(a.votes.ai),

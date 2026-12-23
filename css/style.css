@@ -69,8 +69,9 @@ main.wide { max-width: 1500px; }
    pins cannot climb over the voter strip like curious iguanas. */
 #map { position: sticky; top: var(--voter-height); z-index: 0; isolation: isolate; height: var(--map-height); margin-bottom: 1rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 /* With the Tab key, the browser scrolls just enough to show the next button. This margin stops it
-   from "showing" the button underneath the sticky map. */
-.with-map .card :is(button, a) { scroll-margin-top: calc(var(--voter-height) + var(--map-height) + 1rem); }
+   from "showing" the button underneath the sticky map. Clicking a pin scrolls to a whole card, which
+   needs the same space. */
+.with-map .card, .with-map .card :is(button, a) { scroll-margin-top: calc(var(--voter-height) + var(--map-height) + 1rem); }
 @media (min-width: 900px) {
   /* The usual 4rem below the cards would push the map up under the voter strip at the end of the
      page. This matches the 1rem subtracted from the map's height below, so change them together. */
@@ -80,18 +81,22 @@ main.wide { max-width: 1500px; }
      align-self it would stretch to the height of all the cards, and have nowhere left to stick. */
   .with-map #map { grid-column: 2; grid-row: 1; align-self: start; height: calc(100vh - var(--voter-height) - 1rem); margin: 0; }
   .with-map #cards { grid-column: 1; grid-row: 1; align-content: start; }
-  .with-map .card :is(button, a) { scroll-margin-top: calc(var(--voter-height) + 1rem); }
+  .with-map .card, .with-map .card :is(button, a) { scroll-margin-top: calc(var(--voter-height) + 1rem); }
 }
+/* The card whose pin was clicked last. You are here, no alligators in sight. */
+.card.picked { outline: 3px solid var(--sea); }
 /* A pin is a square with one sharp corner, turned until that corner points down. The size must match
    PIN in js/map.js. The inner span grows from its tip, so the tip never leaves the venue. */
 .pin span { position: absolute; left: 0; top: 0; width: 22px; height: 26px; transform-origin: 50% 100%; transition: transform .15s; }
 .pin span::before { content: ""; position: absolute; left: 1px; top: 1px; width: 20px; height: 20px; border: 2px solid var(--pin-edge); border-radius: 50% 50% 0 50%; background: var(--pin); box-shadow: 0 1px 3px rgb(0 0 0 / .5); transform: rotate(45deg); }
-/* Pin colours follow the votes of the person selected at the top. js/map.js adds the class.
+/* Pin colours follow the selected person's votes on the Choose page, and the average on the Compare
+   page. js/map.js adds the class.
    No class means no vote yet: a white pin, with a dark edge so that it shows up on a pale map. */
+:root { --yes: #1b8745; --maybe: #e98300; --no: #c62828; }
 .pin { --pin: #fff; --pin-edge: var(--ink); }
-.pin.yes { --pin: #1b8745; --pin-edge: #fff; }
-.pin.maybe { --pin: #e98300; --pin-edge: #fff; }
-.pin.no { --pin: #c62828; --pin-edge: #fff; }
+.pin.yes { --pin: var(--yes); --pin-edge: #fff; }
+.pin.maybe { --pin: var(--maybe); --pin-edge: #fff; }
+.pin.no { --pin: var(--no); --pin-edge: #fff; }
 /* Red and green look alike to many people, so each answer also gets a sign. */
 .pin span::after { position: absolute; left: 0; top: 1px; width: 22px; text-align: center; color: #fff; font: 700 12px/20px system-ui, "Segoe UI", sans-serif; }
 .pin.yes span::after { content: "✓"; }
@@ -105,6 +110,18 @@ main.wide { max-width: 1500px; }
 .pin-name { width: max-content; max-width: 160px; white-space: normal; color: var(--ink); font-size: .85rem; font-weight: 600; line-height: 1.25; }
 /* Some visitors get dizzy from movement, so the pin changes size without animation for them. */
 @media (prefers-reduced-motion: reduce) { .pin span { transition: none; } }
+
+/* ===== Everyone's scores on the Compare page =====
+   Four boxes in a row: two parents, the AI and the average. The coloured bar matches the pins, but the
+   text stays dark, because white on orange is about as readable as a map in a rainstorm. */
+.scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: .7rem 0; padding: 0; list-style: none; text-align: center; }
+.scores li { display: flex; flex-direction: column; padding: .35rem .2rem; border: 1px solid var(--line); border-top: 5px solid var(--line); border-radius: 6px; line-height: 1.25; }
+.scores .yes { border-top-color: var(--yes); }
+.scores .maybe { border-top-color: var(--maybe); }
+.scores .no { border-top-color: var(--no); }
+.scores .average { background: var(--sea-soft); }
+.scores strong { font-size: 1.15rem; margin-top: auto; }
+.scores .who { font-size: .82rem; overflow-wrap: anywhere; }
 
 section { margin: 1.5rem 0; }
 .voter, .filters { margin: .6rem 0; }

@@ -20,6 +20,16 @@ export function combine(activity, { ai, p1, p2 }) {
   return { ...activity, votes: { ai, p1, p2 }, score, vetoed: p1 === VETO || p2 === VETO, complete: votes.length === 3 };
 }
 
+/**
+ * Round an average to the nearest of the five levels, to give it a name and a colour.
+ * Halves go away from zero, so that +0.5 and -0.5 are treated alike. Math.round alone would turn
+ * -0.5 into 0 and quietly favour the optimists.
+ *
+ * @param {number|null|undefined} score An average or a single vote.
+ * @returns {number|undefined} -2 to 2, or undefined if there is no score.
+ */
+export const averageLevel = score => (score == null ? undefined : Math.sign(score) * Math.round(Math.abs(score)));
+
 export const isEligible = a => !a.vetoed && a.score !== null && a.score > 0;
 
 /** Every way to share `total` nights between `parts` hotels, each at least `min`. */
