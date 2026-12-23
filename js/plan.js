@@ -1,8 +1,12 @@
 import { bestPlans, combine, isEligible, recommend } from './planner.js';
 import { el, levelLabel, load, loadData, minutes, money, sameCriteria, save } from './store.js';
+import { startSync } from './sync.js';
 
 const $ = id => document.getElementById(id);
 const state = load();
+// This page is worked out once, so the simplest way to show newer votes is to load the page again.
+// startSync() only calls this when the family's votes have really changed.
+startSync(() => location.reload());
 let data, scored, plans, shown;
 
 const baseName = b => data.places.bases[b];

@@ -1,6 +1,7 @@
 import { LEVELS, PARENTS, downloadBackup, el, levelLabel, load, loadData, parseBackup, repoFor, sameCriteria, save } from './store.js';
 import { aiOpinion, details, source } from './card.js';
 import { startMap } from './map.js';
+import { configured, isSignedIn, lastSynced, signIn, signOut, startSync, syncNow } from './sync.js';
 
 const $ = id => document.getElementById(id);
 const LABELS = {
@@ -136,6 +137,62 @@ function renderCriteria() {
     el('p', { className: 'small' }, 'This opens a filled-in GitHub page. Press the submit button there, then reload this page after two or three minutes. That page is public, so do not add personal details to a criterion.'));
 }
 
+/* ===== Sharing with the family's other computers ===== */
+
+/** The one-line sync status, shown under the sign-in or sync buttons. Set by sync.js and by the buttons. */
+function setSync(text, bad = false) {
+  const line = $('sync-status');
+  if (!line) return;
+  line.textContent = text;
+  line.className = bad ? 'note bad' : 'small';
+}
+
+/** Messages from sync.js. Success keeps the "Shared with the family" prefix, so the line never loses its meaning. */
+function showSync(text, bad = false) {
+  setSync(bad ? text : `Shared with the family. ${text}`, bad);
+}
+
+/** True if this device has any votes. Signing in can then replace them, so the form asks first. */
+const hasLocalVotes = () => PARENTS.some(p => Object.keys(state.votes[p]).length > 0);
+
+function signInForm() {
+  const email = el('input', { type: 'email', autocomplete: 'username', required: true, 'aria-label': 'Family email' });
+  const password = el('input', { type: 'password', autocomplete: 'current-password', required: true, 'aria-label': 'Family password' });
+  return el('form', { className: 'row', onsubmit: async e => {
+    e.preventDefault();
+    if (hasLocalVotes() && !confirm('Votes on this device will be replaced by the family\'s votes online, if there are any. Download a backup first if you want to keep them. Continue?')) return;
+    try {
+      await signIn(email.value.trim(), password.value);
+      password.value = '';
+      notice('Signed in. Votes are syncing.');
+      renderSettings();
+      await syncNow();
+    } catch (error) {
+      notice(error.status === 400 ? 'That email or password is not right.' : 'Could not reach the family database. Check your connection and try again.', true);
+    }
+  } },
+  el('label', {}, 'Family email ', email),
+  el('label', {}, 'Password ', password),
+  el('button', {}, 'Sign in and sync'));
+}
+
+/** The sign-in form, or the sync status once signed in. Absent entirely until the site has a database. */
+function syncBlock() {
+  if (!configured()) return false;
+  if (!isSignedIn()) return el('div', {}, signInForm(),
+    el('p', { className: 'small' }, 'Sign in with the family account to share votes between computers. Each parent can vote on their own device.'));
+  const when = lastSynced();
+  const last = when ? `Last synced ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : 'Not synced yet.';
+  return el('div', { className: 'row' },
+    el('p', { className: 'small', id: 'sync-status' }, `Shared with the family. ${last}`),
+    el('button', { type: 'button', onclick: async () => { showSync('Syncing…'); await syncNow(); } }, 'Sync now'),
+    el('button', { type: 'button', onclick: () => {
+      signOut();
+      renderSettings();
+      notice('Signed out. Votes stay on this device only.');
+    } }, 'Sign out'));
+}
+
 function renderSettings() {
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0];
@@ -159,10 +216,11 @@ function renderSettings() {
         state.repo = v; persist(); notice('');
       },
     })),
+    syncBlock(),
     el('div', { className: 'row' },
       el('button', { type: 'button', onclick: () => { downloadBackup({ ...state, unsaved: 0 }); state.unsaved = 0; persist(); notice('Backup downloaded.'); } }, 'Download backup'),
       el('button', { type: 'button', onclick: () => file.click() }, 'Restore backup'), file),
-    el('p', { className: 'small' }, 'Names and votes stay in this browser and are never uploaded. Clearing the browser\'s data deletes them, so keep a backup.'));
+    el('p', { className: 'small' }, 'Votes and names stay in this browser. Once signed in, they are also shared with the family database, and nothing else leaves this device. Clearing the browser\'s data deletes the local copy, so keep a backup.'));
 }
 
 function renderAll() { renderVoters(); renderCriteria(); renderSettings(); renderAiStatus(); renderCards(); }
@@ -175,6 +233,8 @@ try {
   map = startMap(data.activities);
   // The votes were drawn before the map existed, so colour the pins for the first time here.
   map?.showVotes(state.votes[state.active]);
+  // Pull the family's latest votes, and redraw if the other parent has changed anything.
+  startSync(() => { state = load(); renderAll(); }, showSync);
 } catch (e) {
   console.error(e);
   notice('The activities could not be loaded. Check your connection and reload the page.', true);

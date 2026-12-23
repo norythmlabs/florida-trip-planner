@@ -11,7 +11,7 @@ export const LEVELS = [
 ];
 export const levelLabel = v => LEVELS.find(l => l.value === v)?.label ?? 'No vote yet';
 
-const blank = () => ({
+export const blank = () => ({
   names: { p1: 'Parent 1', p2: 'Parent 2' },
   active: 'p1',
   votes: { p1: {}, p2: {} },
@@ -57,9 +57,21 @@ export function load() {
   try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return blank(); }
 }
 
-/** Returns false if the browser refuses to store data, for example in some private windows. */
-export function save(state) {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; }
+// Called after each local save, so that sync.js can upload the change. Set by startSync().
+let onSaved = null;
+export function onLocalSave(fn) { onSaved = fn; }
+
+/**
+ * Write the state to this browser.
+ *
+ * Returns false if the browser refuses to store data, for example in some private windows.
+ * `fromRemote` marks a write that brings in the family's votes from the database. Those must not be
+ * uploaded again, or two devices would keep sending each other the same thing forever.
+ */
+export function save(state, { fromRemote = false } = {}) {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { return false; }
+  if (!fromRemote) onSaved?.(state);
+  return true;
 }
 
 export function parseBackup(text) {

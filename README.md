@@ -6,7 +6,7 @@ A small website for choosing holiday activities as a family and working out wher
 - **Compare:** the same activities with both parents' scores, the AI's score and the average, highest first. The pins show the average, rounded to the nearest answer.
 - **Our trip:** the activities that fit, the hotel areas, and a day-by-day outline.
 
-Votes and names stay in the browser. They are not uploaded, so use one device, and download a backup now and then. The map pictures come from OpenStreetMap, which therefore sees the IP address of anyone who opens the Choose page.
+Votes and names stay in the browser unless you sign in to share them (see below). Download a backup now and then. The map pictures come from OpenStreetMap, which therefore sees the IP address of anyone who opens the Choose page.
 
 ## Set up (once)
 
@@ -17,6 +17,18 @@ Votes and names stay in the browser. They are not uploaded, so use one device, a
    - `ANTHROPIC_API_KEY`: a key from the [Claude Console](https://platform.claude.com/). Set a low spending limit there.
    - `FAMILY_CONTEXT`: a few private sentences about the family, such as the children's ages and how well they swim. Sonnet reads this, but it is not published.
 5. In the **Actions** tab, open **Publish site** and choose **Run workflow**. The address of the site appears in the finished run.
+
+## Share votes between computers
+
+Votes can be shared through a Supabase database. Each parent can vote on their own computer, and each computer uploads only what it changed.
+
+1. In Supabase, run `supabase/schema.sql` once (SQL Editor). It creates the table and the rules that let only signed-in users read or change it.
+2. In Supabase, under Authentication, turn off sign-ups and add the one family user, with its own password.
+3. On each computer, open the Choose page, go to **Names and backup**, and sign in with that account.
+
+Signing in on a computer that already has votes replaces them with the family's votes online, if there are any. Download a backup first if you want to keep them. Signing out keeps the votes on that computer but stops sharing them.
+
+Shared votes are stored by Supabase, which only signed-in users can read. Anyone who knows the family password can read and change them. The key in `js/config.js` is public by design; the rules protect the data. Leave both values empty to switch sharing off.
 
 ## Refresh the AI scores
 

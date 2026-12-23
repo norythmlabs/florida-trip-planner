@@ -12,6 +12,7 @@ import { averageLevel, combine } from './planner.js';
 import { PARENTS, el, levelLabel, load, loadData } from './store.js';
 import { aiOpinion, details, source } from './card.js';
 import { startMap } from './map.js';
+import { startSync } from './sync.js';
 
 const $ = id => document.getElementById(id);
 
@@ -93,6 +94,8 @@ try {
   const again = () => { state = load(); render(); };
   window.addEventListener('storage', again);
   window.addEventListener('pageshow', e => { if (e.persisted) again(); });
+  // Fetch the family's latest votes. This page only reads, so it never uploads anything.
+  startSync(again);
 } catch (e) {
   console.error(e);
   $('notice').replaceChildren(el('p', { className: 'note bad' }, 'The activities could not be loaded. Check your connection and reload the page.'));
