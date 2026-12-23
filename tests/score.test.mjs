@@ -42,7 +42,7 @@ test('missing, repeated or unknown activities are refused', () => {
 test('a good reply is accepted, from Sonnet', async () => {
   const c = client([{ parsed_output: good() }]);
   const r = await run(c);
-  assert.equal(Object.keys(r.scores).length, 36);
+  assert.equal(Object.keys(r.scores).length, activities.length);
   assert.equal(c.calls[0].model, 'claude-sonnet-5-6');
 });
 

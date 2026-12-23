@@ -25,7 +25,8 @@ test('activities that share a driving place are close together', () => {
   // Dry Tortugas is the exception: you drive to Key West, then sit on a ferry for two hours.
   const near = activities.filter(a => a.id !== 'dry-tortugas');
   for (const a of near) for (const b of near) {
-    // 0.2 degrees is roughly 20 km. Further apart than that, one of the two is wrong.
-    if (a.place === b.place) assert.ok(Math.hypot(a.lat - b.lat, a.lng - b.lng) < 0.2, `${a.id} and ${b.id}`);
+    // 0.5 degrees is roughly 55 km, about an hour's drive. Zoo Miami is 30 minutes from the Miami
+    // point, so tighter limits would be wrong. A swapped latitude and longitude lands far further out.
+    if (a.place === b.place) assert.ok(Math.hypot(a.lat - b.lat, a.lng - b.lng) < 0.5, `${a.id} and ${b.id}`);
   }
 });

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-A static website (plain HTML, CSS and ES modules, no build step or linter) where two parents and Claude Sonnet score 36 Florida activities, and a planner turns the scores into a trip. Hosted on GitHub Pages. README.md covers setup and the trip rules.
+A static website (plain HTML, CSS and ES modules, no build step or linter) where two parents and Claude Sonnet score 47 Florida activities, and a planner turns the scores into a trip. Hosted on GitHub Pages. README.md covers setup and the trip rules.
 
 ## Commands
 
@@ -33,7 +33,7 @@ A static website (plain HTML, CSS and ES modules, no build step or linter) where
 
 ## Data rules
 
-- Activity ids are the keys in `ai-scores.json`. After adding, renaming or removing an activity, the scores need a refresh, and `data.test.mjs` and `score.test.mjs` expect exactly 36.
+- Activity ids are the keys in `ai-scores.json`. After adding, renaming or removing an activity, the scores need a refresh, and `data.test.mjs` and `score.test.mjs` expect exactly 47.
 - Activity `tags` must be keys of `weights` in `data/criteria.json`. The issue's criteria must have exactly those keys.
 - `lat` and `lng` are the venue itself, for the map. `place` is only the point used for driving times: Dry Tortugas is pinned on its island, but its `place` is `key-west`.
 - An activity's `place` must be connected in `places.json` and within a 120-minute round trip of a hotel area.

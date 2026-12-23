@@ -9,9 +9,9 @@ const places = load('places.json');
 const criteria = load('criteria.json');
 const t = driveTimes(places.edges);
 
-test('the catalogue has 36 unique, complete activities', () => {
-  assert.equal(activities.length, 36);
-  assert.equal(new Set(activities.map(a => a.id)).size, 36);
+test('the catalogue has 47 unique, complete activities', () => {
+  assert.equal(activities.length, 47);
+  assert.equal(new Set(activities.map(a => a.id)).size, 47);
   for (const a of activities) {
     assert.ok(['main', 'light'].includes(a.type), a.id);
     assert.ok(['low', 'medium', 'high'].includes(a.queue), a.id);

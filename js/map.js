@@ -1,5 +1,5 @@
 /*
- * map.js: Florida, with 36 pins in it.
+ * map.js: Florida, with a pin for every activity in it.
  *
  * Draws the map on the Choose and Compare pages, and highlights the pin of the activity you point at.
  * Each page decides what the pin colours mean: one person's votes, or the average.
