@@ -1,12 +1,13 @@
 import { bestPlans, combine, isEligible, recommend } from './planner.js';
-import { el, levelLabel, load, loadData, minutes, money, sameCriteria, save } from './store.js';
+import { blank, el, levelLabel, load, loadData, minutes, money, projectFromUrl, sameCriteria, save } from './store.js';
 import { startSync } from './sync.js';
+import { readyFor } from './gate.js';
 
 const $ = id => document.getElementById(id);
-const state = load();
-// This page is worked out once, so the simplest way to show newer votes is to load the page again.
-// startSync() only calls this when the family's votes have really changed.
-startSync(() => location.reload());
+/** The trip this page plans, from ?project=<id>. Without one, the projects page takes over. */
+const projectId = projectFromUrl();
+// Empty until start() has loaded the trip. The gate in js/gate.js stops the page before that.
+let state = blank();
 let data, scored, plans, shown;
 
 const baseName = b => data.places.bases[b];
@@ -91,8 +92,13 @@ function render() {
       vetoed.length ? votesTable(vetoed, 'Removed by a "No way"') : null));
 }
 
-try {
+/** Work the trip out once the family is signed in. */
+async function start() {
   data = await loadData();
+  state = load(projectId);
+  // This page is worked out once, so the simplest way to show newer votes is to load the page again.
+  // startSync() only calls this when the family's votes have really changed.
+  startSync(projectId, () => location.reload());
   scored = data.activities.map(a => combine(a, { ai: data.ai.scores[a.id]?.score, p1: state.votes.p1[a.id], p2: state.votes.p2[a.id] }));
   const count = p => Object.keys(state.votes[p]).filter(id => data.activities.some(a => a.id === id)).length;
   const notes = [];
@@ -102,7 +108,13 @@ try {
   if (notes.length) $('notice').replaceChildren(el('p', { className: 'note' }, `${notes.join(' ')} The plan uses the votes available so far.`));
   plans = bestPlans(scored, data.places);
   if (plans.length) render();
-  else $('plan').replaceChildren(el('p', {}, 'No activity has a positive score yet. ', el('a', { href: 'index.html' }, 'Vote on a few first.')));
+  else $('plan').replaceChildren(el('p', {}, 'No activity has a positive score yet. ', el('a', { href: `index.html?project=${encodeURIComponent(projectId)}` }, 'Vote on a few first.')));
+}
+
+// Without a trip id there is nothing to plan here, so the projects page is the place to go.
+if (!projectId) location.replace('projects.html');
+try {
+  if (projectId && await readyFor(projectId)) await start();
 } catch (e) {
   console.error(e);
   $('plan').replaceChildren(el('p', { className: 'note bad' }, 'The plan could not be worked out. Check your connection and reload the page.'));

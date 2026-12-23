@@ -1,7 +1,8 @@
-import { LEVELS, PARENTS, downloadBackup, el, levelLabel, load, loadData, parseBackup, repoFor, sameCriteria, save } from './store.js';
+import { LEVELS, PARENTS, blank, downloadBackup, el, levelLabel, load, loadData, parseBackup, projectFromUrl, repoFor, sameCriteria, save } from './store.js';
 import { aiOpinion, details, source } from './card.js';
 import { startMap } from './map.js';
-import { configured, isSignedIn, lastSynced, signIn, signOut, startSync, syncNow } from './sync.js';
+import { lastSynced, signOut, startSync, syncNow } from './sync.js';
+import { readyFor } from './gate.js';
 
 const $ = id => document.getElementById(id);
 const LABELS = {
@@ -9,7 +10,10 @@ const LABELS = {
   keys: 'The Keys', nature: 'Natural landscapes', alligators: 'Alligators',
 };
 
-let state = load();
+/** The trip this page shows, from ?project=<id> in the address. Without one, the projects page takes over. */
+const projectId = projectFromUrl();
+// Empty until start() has loaded the trip. Nothing below runs before that, because the gate stops the page first.
+let state = blank();
 let data;
 let map = null; // the pins, or null if the map could not be drawn
 const criteria = () => state.criteria ?? data.criteria;
@@ -152,44 +156,20 @@ function showSync(text, bad = false) {
   setSync(bad ? text : `Shared with the family. ${text}`, bad);
 }
 
-/** True if this device has any votes. Signing in can then replace them, so the form asks first. */
-const hasLocalVotes = () => PARENTS.some(p => Object.keys(state.votes[p]).length > 0);
-
-function signInForm() {
-  const email = el('input', { type: 'email', autocomplete: 'username', required: true, 'aria-label': 'Family email' });
-  const password = el('input', { type: 'password', autocomplete: 'current-password', required: true, 'aria-label': 'Family password' });
-  return el('form', { className: 'row', onsubmit: async e => {
-    e.preventDefault();
-    if (hasLocalVotes() && !confirm('Votes on this device will be replaced by the family\'s votes online, if there are any. Download a backup first if you want to keep them. Continue?')) return;
-    try {
-      await signIn(email.value.trim(), password.value);
-      password.value = '';
-      notice('Signed in. Votes are syncing.');
-      renderSettings();
-      await syncNow();
-    } catch (error) {
-      notice(error.status === 400 ? 'That email or password is not right.' : 'Could not reach the family database. Check your connection and try again.', true);
-    }
-  } },
-  el('label', {}, 'Family email ', email),
-  el('label', {}, 'Password ', password),
-  el('button', {}, 'Sign in and sync'));
-}
-
-/** The sign-in form, or the sync status once signed in. Absent entirely until the site has a database. */
+/**
+ * The sync line and its buttons. Only shown on a signed-in page, because the gate in js/gate.js
+ * stops every trip page until the family has signed in.
+ */
 function syncBlock() {
-  if (!configured()) return false;
-  if (!isSignedIn()) return el('div', {}, signInForm(),
-    el('p', { className: 'small' }, 'Sign in with the family account to share votes between computers. Each parent can vote on their own device.'));
-  const when = lastSynced();
+  const when = lastSynced(projectId);
   const last = when ? `Last synced ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : 'Not synced yet.';
   return el('div', { className: 'row' },
     el('p', { className: 'small', id: 'sync-status' }, `Shared with the family. ${last}`),
     el('button', { type: 'button', onclick: async () => { showSync('Syncing…'); await syncNow(); } }, 'Sync now'),
     el('button', { type: 'button', onclick: () => {
+      // Signing out clears the sign-in, so after the reload the gate asks for it again.
       signOut();
-      renderSettings();
-      notice('Signed out. Votes stay on this device only.');
+      location.reload();
     } }, 'Sign out'));
 }
 
@@ -200,7 +180,8 @@ function renderSettings() {
     try {
       const next = parseBackup(await f.text());
       if (!confirm('Replace all votes and settings on this device with the backup?')) return;
-      state = next; persist(); renderAll(); notice('Backup restored.');
+      // A backup carries no trip id, so the one this page shows is kept.
+      state = { ...next, project: projectId }; persist(); renderAll(); notice('Backup restored.');
     } catch { notice('That file is not a valid backup. Nothing was changed.', true); }
   } });
   $('settings').replaceChildren(
@@ -220,21 +201,29 @@ function renderSettings() {
     el('div', { className: 'row' },
       el('button', { type: 'button', onclick: () => { downloadBackup({ ...state, unsaved: 0 }); state.unsaved = 0; persist(); notice('Backup downloaded.'); } }, 'Download backup'),
       el('button', { type: 'button', onclick: () => file.click() }, 'Restore backup'), file),
-    el('p', { className: 'small' }, 'Votes and names stay in this browser. Once signed in, they are also shared with the family database, and nothing else leaves this device. Clearing the browser\'s data deletes the local copy, so keep a backup.'));
+    el('p', { className: 'small' }, 'Votes and names are shared with the family database, and this browser keeps a copy. Nothing else leaves this device. Clearing the browser\'s data deletes the local copy, though the family\'s copy stays online, so keep a backup of anything you cannot re-vote.'));
 }
 
 function renderAll() { renderVoters(); renderCriteria(); renderSettings(); renderAiStatus(); renderCards(); }
 
-try {
+/** Everything the page needs once the family is signed in: the activities, the trip's votes, the map and the sync. */
+async function start() {
   data = await loadData();
+  state = load(projectId);
   $('f-area').append(...[...new Set(data.activities.map(a => a.area))].map(a => el('option', { value: a }, a)));
   for (const id of ['f-area', 'f-type', 'f-todo']) $(id).addEventListener('change', renderCards);
   renderAll();
   map = startMap(data.activities);
   // The votes were drawn before the map existed, so colour the pins for the first time here.
   map?.showVotes(state.votes[state.active]);
-  // Pull the family's latest votes, and redraw if the other parent has changed anything.
-  startSync(() => { state = load(); renderAll(); }, showSync);
+  // Keep syncing, and redraw if the other parent has changed anything.
+  startSync(projectId, () => { state = load(projectId); renderAll(); }, showSync);
+}
+
+// Without a trip id there is nothing to show here, so the projects page is the place to go.
+if (!projectId) location.replace('projects.html');
+try {
+  if (projectId && await readyFor(projectId)) await start();
 } catch (e) {
   console.error(e);
   notice('The activities could not be loaded. Check your connection and reload the page.', true);

@@ -1,35 +1,47 @@
 /*
- * sync.js: keeps the family's votes the same on every computer.
+ * sync.js: keeps each trip the same on every computer of the family.
  *
- * Talks to a Supabase database over plain HTTP, with no library. The database holds three rows:
- * "p1" and "p2" (each parent's name and votes) and "settings" (criteria, threshold, start date).
- * A device uploads only the rows it has changed since its last sync, and downloads the rest, so
- * two parents voting on two computers cannot overwrite each other.
+ * Talks to a Supabase database over plain HTTP, with no library. For one trip it uses two tables:
+ * "projects" (the trip's name, its voters and its settings: criteria, threshold, start date) and
+ * "votes" (one row per voter and activity). Each trip is synced as three parts: "settings", and
+ * one votes part per voter. A device uploads only the parts it has changed since its last sync,
+ * and downloads the rest, so two parents voting on two computers cannot overwrite each other.
  *
- * Used by every page. js/store.js calls back into this file whenever votes are saved, and each
- * page calls startSync() once. Nothing here runs unless js/config.js is filled in and the family
- * has signed in.
+ * Every page that shows a trip is signed in first (js/gate.js). js/store.js calls back into this
+ * file whenever a trip is saved, and each page calls startSync() once. Nothing here runs unless
+ * js/config.js is filled in and the family has signed in.
  */
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { clean, load, onLocalSave, save } from './store.js';
+import { PARENTS, clean, load, onLocalSave, save } from './store.js';
 
-/** The database table and the three rows in it. Changing the names means changing supabase/schema.sql too. */
-const TABLE = 'family_votes';
-const ROWS = ['p1', 'p2', 'settings'];
-/** Only the refresh token is kept on the device. It cannot be used after sign-out, or once Supabase revokes it. */
+/**
+ * The parts of a trip that are synced. "settings" is the projects row; each voter is one part
+ * made of that voter's votes. Adding a voter (a later phase) means adding a name here.
+ */
+const PARTS = ['settings', ...PARENTS];
+/**
+ * Only the refresh token is kept on the device. It cannot be used after sign-out, or once Supabase
+ * revokes it. One login serves the whole family, so there is one key for all trips.
+ */
 const SESSION = 'florida-planner-session';
-/** What the database looked like after this device last synced. This is how a device knows what it changed. */
-const SYNCED = 'florida-planner-synced';
+/** Per trip: what the database looked like after this device last synced. Key: prefix + trip id. */
+const SYNCED = 'florida-planner-synced:';
 /** How long to wait after a vote before uploading it, so that quick clicks go up together. */
 const QUIET_MS = 800;
 /** How often to check for the other parent's votes while the page is open. */
 const EVERY_MS = 60_000;
+/**
+ * Activity ids are plain words with dashes, such as "zoo-miami". Anything else is refused before it
+ * goes into a URL, so nothing odd can change the query.
+ */
+const SAFE_ID = /^[\w-]+$/;
 
 /** The access token, in memory only. Lost on reload, which is fine: a refresh token gets a new one. */
 let access = null;
 let busy = false;     // a sync is running
 let again = false;    // a change came in while one was running, so run another afterwards
 let timer = null;
+let current = null;   // the trip the page is showing, set by startSync()
 let onChange = () => {};   // called when the database brought in something new
 let onStatus = () => {};   // called with a message for the user: (text, isProblem)
 
@@ -41,17 +53,17 @@ const session = () => {
 };
 export const isSignedIn = () => Boolean(session()?.refresh);
 
-/** When this device last synced, as a Date, or null if it never has. */
-export function lastSynced() {
-  try { const at = JSON.parse(localStorage.getItem(SYNCED))?.at; return at ? new Date(at) : null; } catch { return null; }
+/** When this device last synced this trip, as a Date, or null if it never has. */
+export function lastSynced(projectId) {
+  try { const at = JSON.parse(localStorage.getItem(SYNCED + projectId))?.at; return at ? new Date(at) : null; } catch { return null; }
 }
 
-/** The copy of the database as it was at the last sync. Missing means this device has never synced. */
-function readBase() {
-  try { return JSON.parse(localStorage.getItem(SYNCED)); } catch { return null; }
+/** The copy of the trip as it was at the last sync. Null means this device has never synced it. */
+function readBase(projectId) {
+  try { return JSON.parse(localStorage.getItem(SYNCED + projectId)); } catch { return null; }
 }
-function writeBase(base) {
-  localStorage.setItem(SYNCED, JSON.stringify({ ...base, at: Date.now() }));
+function writeBase(projectId, base) {
+  localStorage.setItem(SYNCED + projectId, JSON.stringify({ ...base, at: Date.now() }));
 }
 
 /**
@@ -99,8 +111,20 @@ function keep(reply) {
   localStorage.setItem(SESSION, JSON.stringify({ refresh: reply.refresh_token }));
 }
 
+/**
+ * The refresh in progress, if any. A refresh token works only once, so two requests that both
+ * need a new access token must share one refresh. Otherwise the second would use a token that the
+ * first has already spent, be refused, and sign the family out for no reason.
+ */
+let refreshing = null;
+
 /** Get a new access token from the saved refresh token. A refused refresh means signed out. */
-async function refresh() {
+function refresh() {
+  if (!refreshing) refreshing = doRefresh().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function doRefresh() {
   const saved = session()?.refresh;
   if (!saved) throw Object.assign(new Error('Not signed in.'), { signedOut: true });
   try {
@@ -122,137 +146,215 @@ export async function signIn(email, password) {
 }
 
 /**
- * Forget the sign-in on this device. The votes stay here, so the page keeps working; they are
- * just no longer shared. The shared copy and this device's record of it are removed, so that a
- * later sign-in, perhaps to a different family account, starts clean.
+ * Forget the sign-in on this device. The trips stay in this browser's copy, but the pages will ask
+ * for a sign-in again before showing them. The record of what was last synced is removed too, so
+ * that a later sign-in, perhaps to a different family account, starts clean.
  */
 export function signOut() {
   access = null;
   localStorage.removeItem(SESSION);
-  localStorage.removeItem(SYNCED);
+  // Every trip's record of its last sync, whichever trips this device has opened.
+  for (const key of Object.keys(localStorage)) if (key.startsWith(SYNCED)) localStorage.removeItem(key);
 }
 
 /* ===== Deciding what to send and what to take ===== */
 
 /**
- * The three rows of the database, made from a state. Pure.
+ * The parts of a state, in the shape they are stored online. Pure.
  *
  * @param {object} s A state from store.js.
- * @returns {{ p1: object, p2: object, settings: object }}
+ * @returns {{ settings: object, p1: object, p2: object }} Each voter's part is that voter's votes.
  */
 export function rowsOf(s) {
   return {
-    p1: { name: s.names.p1, votes: s.votes.p1 },
-    p2: { name: s.names.p2, votes: s.votes.p2 },
-    settings: { criteria: s.criteria, threshold: s.threshold, startDate: s.startDate },
+    settings: {
+      voters: PARENTS.map(p => ({ id: p, name: s.names[p] })),
+      criteria: s.criteria,
+      threshold: s.threshold,
+      startDate: s.startDate,
+    },
+    p1: s.votes.p1,
+    p2: s.votes.p2,
   };
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Decide what each row should do. Pure: no network, no storage, so the rules can be tested alone.
+ * Decide what each part should do. Pure: no network, no storage, so the rules can be tested alone.
  *
- * - No row online yet: upload ours.
- * - Changed on this device since the last sync: upload ours. Our change wins.
- * - Otherwise, including the very first sync of a device (no record yet): take the online row.
- *   A first sync therefore replaces this device's votes, which is why the page asks first.
+ * With no record of a previous sync (this device's first time with the trip):
+ * - nothing online for that part: upload ours;
+ * - something online: take it. This replaces the device's own votes, which is why sign-in asks first.
+ *
+ * With a record:
+ * - the settings row is missing online: upload ours;
+ * - changed on this device since the last sync: upload ours. Our change wins;
+ * - otherwise take the online part. A voter whose votes were all removed online therefore stays
+ *   empty here, instead of having the old votes uploaded again.
  *
  * @param {object} state  This device's state.
- * @param {object|null} base   The rows as they were at the last sync, or null if never synced.
- * @param {object} remote      The rows the database returned, keyed by row name.
- * @returns {{ push: string[], take: string[], next: object }} Rows to upload, rows to take,
+ * @param {object|null} base   The parts as they were at the last sync, or null if never synced.
+ * @param {object} remote      The parts the database returned. A voter with no votes online is absent.
+ * @returns {{ push: string[], take: string[], next: object }} Parts to upload, parts to take,
  *   and the state this device should hold afterwards (cleaned, so odd data cannot get in).
  */
 export function plan(state, base, remote) {
   const mine = rowsOf(state);
   const push = [], take = [];
-  for (const key of ROWS) {
-    if (!remote[key]) push.push(key);
-    else if (base && !same(mine[key], base[key])) push.push(key);
-    else take.push(key);
+  for (const key of PARTS) {
+    const there = remote[key];
+    // Nothing online counts as "nothing to take": the settings row is absent, or a voter has no votes.
+    const online = key === 'settings' ? there !== undefined : there !== undefined && Object.keys(there).length > 0;
+    if (base === null) {
+      (online ? take : push).push(key);
+    } else if (key === 'settings' && there === undefined) {
+      push.push(key);
+    } else if (!same(mine[key], base[key])) {
+      push.push(key);
+    } else {
+      take.push(key);
+    }
   }
-  // A copy of the state in the shape clean() expects. Rows we take overwrite the matching fields.
+  // A copy of the state in the shape clean() expects. Parts we take overwrite the matching fields.
   const raw = {
     ...state,
     names: { ...state.names },
     votes: { ...state.votes },
   };
   for (const key of take) {
-    const r = remote[key];
-    if (key === 'settings') Object.assign(raw, { criteria: r.criteria, threshold: r.threshold, startDate: r.startDate });
-    else { raw.names[key] = r.name; raw.votes[key] = r.votes; }
+    if (key === 'settings') {
+      const r = remote.settings;
+      for (const v of r.voters ?? []) if (PARENTS.includes(v?.id)) raw.names[v.id] = v.name;
+      Object.assign(raw, { criteria: r.criteria, threshold: r.threshold, startDate: r.startDate });
+    } else {
+      raw.votes[key] = remote[key] ?? {};
+    }
   }
   return { push, take, next: clean(raw) };
 }
 
 /* ===== Talking to the database ===== */
 
-/** Read every row. The database returns an array of { parent, data }. */
-async function download() {
-  const rows = await call(`/rest/v1/${TABLE}?select=parent,data`);
-  return Object.fromEntries(rows.map(r => [r.parent, r.data]));
+/**
+ * Read one trip: its settings, and every voter's votes.
+ *
+ * @throws {Error} With `missing` set if the trip is not in the database.
+ */
+async function download(projectId) {
+  const [row] = await call(`/rest/v1/projects?id=eq.${projectId}&select=voters,criteria,threshold,start_date`);
+  if (!row) throw Object.assign(new Error('This trip is not in the database.'), { missing: true });
+  const votes = await call(`/rest/v1/votes?project_id=eq.${projectId}&select=voter,activity_id,level`);
+  const remote = {
+    settings: { voters: row.voters, criteria: row.criteria, threshold: row.threshold, startDate: row.start_date ?? '' },
+  };
+  for (const r of votes) {
+    if (PARENTS.includes(r.voter)) (remote[r.voter] ??= {})[r.activity_id] = r.level;
+  }
+  return remote;
 }
 
-/** Write one row, replacing the one with the same name. */
-async function upload(parent, data) {
-  await call(`/rest/v1/${TABLE}?on_conflict=parent`, {
-    method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates' },
-    body: [{ parent, data }],
+/** Write the trip's settings. The database keeps names and the start date in its own columns. */
+async function pushSettings(projectId, s) {
+  await call(`/rest/v1/projects?id=eq.${projectId}`, {
+    method: 'PATCH',
+    body: { voters: s.voters, criteria: s.criteria, threshold: s.threshold, start_date: s.startDate || null },
   });
 }
 
 /**
- * One full sync: upload what changed here, bring in what changed elsewhere.
+ * Make one voter's votes online match this device's.
+ *
+ * Votes here are written (added or changed) with an upsert. Votes that are online but no longer
+ * here are deleted. "Gone" is anything online or in the last-synced copy that is not in `mine`, so
+ * a vote removed here and a vote removed by someone else are both taken away.
+ */
+async function pushVotes(projectId, voter, mine, theirs = {}, base = {}) {
+  const rows = Object.entries(mine)
+    .filter(([id]) => SAFE_ID.test(id))
+    .map(([activity_id, level]) => ({ project_id: projectId, voter, activity_id, level }));
+  if (rows.length) {
+    await call('/rest/v1/votes?on_conflict=project_id,voter,activity_id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates' },
+      body: rows,
+    });
+  }
+  const gone = [...new Set([...Object.keys(theirs), ...Object.keys(base)])]
+    .filter(id => !Object.hasOwn(mine, id) && SAFE_ID.test(id));
+  // Many deletes in one request would make a very long address, so they go in batches.
+  for (let i = 0; i < gone.length; i += 100) {
+    const ids = gone.slice(i, i + 100).join(',');
+    await call(`/rest/v1/votes?project_id=eq.${projectId}&voter=eq.${voter}&activity_id=in.(${ids})`, { method: 'DELETE' });
+  }
+}
+
+/** The trips open to the family, oldest first. Each trip also lists its voters. */
+export async function listProjects() {
+  return call('/rest/v1/projects?select=id,name,destination,trip_type,start_date,end_date,voters&order=created_at.asc');
+}
+
+/** Every vote in every trip, as { project_id, voter }. The projects page counts them. */
+export async function listVotes() {
+  return call('/rest/v1/votes?select=project_id,voter');
+}
+
+/**
+ * One full sync of a trip: upload what changed here, bring in what changed elsewhere.
  *
  * If a vote is made while the network is busy, the sync notices and runs again, so that the new
- * vote is not lost and the incoming rows are not applied over it.
+ * vote is not lost and the incoming parts are not applied over it.
  */
-async function runOnce() {
-  const local = load();
+async function runOnce(projectId) {
+  const local = load(projectId);
   const mine = rowsOf(local);
-  const remote = await download();
-  const p = plan(local, readBase(), remote);
-  const base = readBase() ?? {};
+  const remote = await download(projectId);
+  const base = readBase(projectId);
+  const p = plan(local, base, remote);
+  // What the database should look like once this device has finished. Starts from the last record.
+  const written = { ...(base ?? {}) };
 
   for (const key of p.push) {
-    await upload(key, mine[key]);
-    base[key] = mine[key];
+    if (key === 'settings') await pushSettings(projectId, mine.settings);
+    else await pushVotes(projectId, key, mine[key], remote[key], base?.[key]);
+    written[key] = mine[key];
   }
   // Changed while we were talking to the database: keep what we have uploaded, then go round again.
-  if (!same(rowsOf(load()), mine)) {
-    writeBase(base);
+  if (!same(rowsOf(load(projectId)), mine)) {
+    writeBase(projectId, written);
     again = true;
     return;
   }
 
   const after = rowsOf(p.next);
-  for (const key of p.take) base[key] = after[key];
-  writeBase(base);
+  for (const key of p.take) written[key] = after[key];
+  writeBase(projectId, written);
   if (p.take.some(key => !same(mine[key], after[key]))) {
-    save(p.next, { fromRemote: true });
+    save({ ...p.next, project: projectId }, { fromRemote: true });
     onChange();
   }
 }
 
 /**
- * Sync now, if signed in. A second call during a sync is queued, not run alongside it.
+ * Sync a trip now, if signed in. A second call during a sync is queued, not run alongside it.
  * Never throws: problems go to the status message instead.
+ *
+ * @param {string} [projectId] The trip to sync. Defaults to the one startSync() was given.
  */
-export async function syncNow() {
-  if (!configured() || !isSignedIn()) return;
+export async function syncNow(projectId = current) {
+  if (!configured() || !isSignedIn() || !projectId) return;
   if (busy) { again = true; return; }
   busy = true;
   try {
     do {
       again = false;
-      await runOnce();
+      await runOnce(projectId);
     } while (again);
     onStatus(`Synced ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`, false);
   } catch (error) {
     console.error(error);
     if (error.signedOut) onStatus('Sign-in has expired. Sign in again to keep sharing votes.', true);
+    else if (error.missing) onStatus('This trip is not in the database.', true);
     else onStatus('Could not reach the family database. The votes are saved on this device and will sync later.', true);
   } finally {
     busy = false;
@@ -260,23 +362,25 @@ export async function syncNow() {
 }
 
 /**
- * Start keeping this page in step with the database. Call once per page.
+ * Start keeping this page in step with the database. Call once per page, after the gate.
  *
+ * @param {string} projectId The trip the page shows.
  * @param {() => void} changed Called when the database brought in new votes or settings, so the page can redraw.
  * @param {(text: string, bad: boolean) => void} [status] Shows the result of each sync.
  */
-export function startSync(changed, status) {
+export function startSync(projectId, changed, status) {
+  current = projectId;
   onChange = changed;
   onStatus = status ?? (() => {});
   // Each vote saved on this device goes up a moment later, unless another is about to follow.
   onLocalSave(() => {
     clearTimeout(timer);
-    timer = setTimeout(syncNow, QUIET_MS);
+    timer = setTimeout(() => syncNow(projectId), QUIET_MS);
   });
   // Also sync when the user comes back to the tab, the network returns, and every minute.
-  window.addEventListener('focus', syncNow);
-  window.addEventListener('online', syncNow);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
-  setInterval(syncNow, EVERY_MS);
-  syncNow();
+  window.addEventListener('focus', () => syncNow(projectId));
+  window.addEventListener('online', () => syncNow(projectId));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(projectId); });
+  setInterval(() => syncNow(projectId), EVERY_MS);
+  syncNow(projectId);
 }

@@ -9,14 +9,18 @@
  * two pages cannot disagree about the numbers. The family still can.
  */
 import { averageLevel, combine } from './planner.js';
-import { PARENTS, el, levelLabel, load, loadData } from './store.js';
+import { PARENTS, blank, el, levelLabel, load, loadData, projectFromUrl } from './store.js';
 import { aiOpinion, details, source } from './card.js';
 import { startMap } from './map.js';
 import { startSync } from './sync.js';
+import { readyFor } from './gate.js';
 
 const $ = id => document.getElementById(id);
 
-let state = load();
+/** The trip this page shows, from ?project=<id>. Without one, the projects page takes over. */
+const projectId = projectFromUrl();
+// Empty until start() has loaded the trip. The gate in js/gate.js stops the page before that.
+let state = blank();
 let data;
 let scored; // the activities, each with its votes, average and veto
 let map = null;
@@ -81,8 +85,10 @@ function colourPins() {
   map?.showVotes(Object.fromEntries(scored.map(a => [a.id, averageLevel(a.score)])));
 }
 
-try {
+/** Everything the page needs once the family is signed in. */
+async function start() {
   data = await loadData();
+  state = load(projectId);
   $('f-area').append(...[...new Set(data.activities.map(a => a.area))].map(a => el('option', { value: a }, a)));
   for (const id of ['f-area', 'f-type']) $(id).addEventListener('change', renderCards);
   render();
@@ -91,11 +97,17 @@ try {
 
   // Votes may change while this page is open in another tab, or while it waits in the browser's
   // "back" memory. Read them again in both cases: old news is only charming in a museum.
-  const again = () => { state = load(); render(); };
+  const again = () => { state = load(projectId); render(); };
   window.addEventListener('storage', again);
   window.addEventListener('pageshow', e => { if (e.persisted) again(); });
   // Fetch the family's latest votes. This page only reads, so it never uploads anything.
-  startSync(again);
+  startSync(projectId, again);
+}
+
+// Without a trip id there is nothing to show here, so the projects page is the place to go.
+if (!projectId) location.replace('projects.html');
+try {
+  if (projectId && await readyFor(projectId)) await start();
 } catch (e) {
   console.error(e);
   $('notice').replaceChildren(el('p', { className: 'note bad' }, 'The activities could not be loaded. Check your connection and reload the page.'));

@@ -1,6 +1,10 @@
-// Votes, names, criteria and settings, kept in this browser only.
+// Votes, names, criteria and settings for one trip. This browser keeps a copy; the database is the
+// one the family shares (see js/sync.js).
+//
+// Every trip has its own copy, under its own key, so two trips never overwrite each other. The
+// key used to be a single one for the whole site. The Florida trip still reads that old copy the
+// first time it is opened on a device, so nobody's votes are lost in the move.
 
-const KEY = 'florida-planner-v1';
 export const PARENTS = ['p1', 'p2'];
 export const LEVELS = [
   { value: -2, label: 'No way' },
@@ -11,7 +15,18 @@ export const LEVELS = [
 ];
 export const levelLabel = v => LEVELS.find(l => l.value === v)?.label ?? 'No vote yet';
 
+/**
+ * The id of the Florida trip in the database. Fixed, because supabase/migrations/0002_florida_project.sql
+ * creates it with this id, and because the single-trip copy this browser may still hold belongs to it.
+ */
+export const FLORIDA = '6f1d2c3a-0000-4000-8000-00000000f101';
+/** The key the single-trip version used. Read once, for Florida, and never written again. */
+const LEGACY_KEY = 'florida-planner-v1';
+/** The key for one trip's copy. Renaming the prefix would abandon everyone's saved votes on this device. */
+const keyFor = projectId => `${LEGACY_KEY}:${projectId}`;
+
 export const blank = () => ({
+  project: null,  // which trip this state belongs to; set by load()
   names: { p1: 'Parent 1', p2: 'Parent 2' },
   active: 'p1',
   votes: { p1: {}, p2: {} },
@@ -53,8 +68,25 @@ export function clean(raw) {
   return s;
 }
 
-export function load() {
-  try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return blank(); }
+/** The raw text stored under a key, or null. Browsers can refuse storage entirely, so this never throws. */
+function readKey(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+/**
+ * The copy of one trip, as this browser holds it.
+ *
+ * Nothing stored, or a broken copy, gives an empty trip. For Florida, a copy saved by the old
+ * single-trip version is used the first time. The result is marked with its trip id, so that save()
+ * knows where to write it.
+ */
+export function load(projectId) {
+  let raw = readKey(keyFor(projectId));
+  if (raw === null && projectId === FLORIDA) raw = readKey(LEGACY_KEY);
+  let s;
+  try { s = clean(JSON.parse(raw)); } catch { s = blank(); }
+  s.project = projectId;
+  return s;
 }
 
 // Called after each local save, so that sync.js can upload the change. Set by startSync().
@@ -69,7 +101,7 @@ export function onLocalSave(fn) { onSaved = fn; }
  * uploaded again, or two devices would keep sending each other the same thing forever.
  */
 export function save(state, { fromRemote = false } = {}) {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { return false; }
+  try { localStorage.setItem(keyFor(state.project), JSON.stringify(state)); } catch { return false; }
   if (!fromRemote) onSaved?.(state);
   return true;
 }
@@ -110,6 +142,18 @@ export async function loadData() {
   };
   const [activities, places, criteria, ai] = await Promise.all(['activities', 'places', 'criteria', 'ai-scores'].map(get));
   return { activities, places, criteria, ai };
+}
+
+/**
+ * The trip named in the address, as in plan.html?project=<id>, or null.
+ *
+ * Anything that is not a well-formed id is ignored, so nothing odd from the address ends up in a
+ * database query. The pages send people to projects.html when this returns null.
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function projectFromUrl(href = location.href) {
+  const id = new URL(href).searchParams.get('project');
+  return id && UUID.test(id) ? id : null;
 }
 
 /** Small DOM helper. Text is always inserted as text, never as HTML. */
