@@ -1,6 +1,6 @@
 {
   "model": "claude-sonnet-5-6",
-  "generatedAt": "2026-12-22T16:42:34.841Z",
+  "generatedAt": "2026-12-23T14:39:12.872Z",
   "criteria": {
     "weights": {
       "snorkelling": 4,
@@ -195,6 +195,61 @@
       "score": -1,
       "reason": "Animals and shows would appeal to the children, but crowds and queues clearly exceed your low limit.",
       "warning": "Check crowd forecasts, height rules and booking options."
+    },
+    "miami-childrens-museum": {
+      "score": 0,
+      "reason": "An easy, low-queue city stop, but its play rooms suit younger children and it offers no wildlife, beach or Keys interest.",
+      "warning": "Check current ticket prices and opening hours on the official page."
+    },
+    "zoo-miami": {
+      "score": 1,
+      "reason": "A strong, large zoo with Florida wildlife and no rides, good for your nature interest, though it takes much of a day.",
+      "warning": "Check opening times, and plan shade and water for a long walk."
+    },
+    "crane-point": {
+      "score": 2,
+      "reason": "Combines two priorities, the Keys and nature, with calm shady trails, no queues and a manageable visit length.",
+      "warning": "Take insect repellent for the trails and check opening hours."
+    },
+    "key-west-aquarium": {
+      "score": 1,
+      "reason": "A short, low-queue Keys stop with marine life and feeding talks, easy to fit around a day in Key West.",
+      "warning": "Check opening hours and feeding presentation times on the official page."
+    },
+    "museum-of-discovery": {
+      "score": 1,
+      "reason": "Hands-on science in downtown Fort Lauderdale meets your city interest, with low queues and plenty for curious children.",
+      "warning": ""
+    },
+    "palm-beach-zoo": {
+      "score": -1,
+      "reason": "Pleasant for nature, but it largely repeats what larger or better-placed zoos offer and adds little for your other priorities.",
+      "warning": ""
+    },
+    "brevard-zoo": {
+      "score": 0,
+      "reason": "A good nature outing with Florida wildlife, worthwhile if you are near Cape Canaveral, but not worth a special detour.",
+      "warning": "Last admission is about 3:30, so arrive early."
+    },
+    "everglades-alligator-farm": {
+      "score": 2,
+      "reason": "The best match for alligators and nature, with live shows and an airboat ride within your mild thrill limit.",
+      "warning": "Airboats are loud: check ear protection and any rules for young riders."
+    },
+    "flamingo-gardens": {
+      "score": 0,
+      "reason": "Gentle gardens, birds and a tram tour give calm nature time, but it is less exciting than your alligator and Keys options.",
+      "warning": ""
+    },
+    "seaworld-orlando": {
+      "score": -1,
+      "reason": "Marine shows appeal, but high queues exceed your limit and a full theme park day does little for your other priorities.",
+      "warning": "Check ride height rules and expected crowd levels before booking."
+    },
+    "fairchild-garden": {
+      "score": 1,
+      "reason": "Calm, shaded nature outing in Miami with low queues and no thrills, though it offers little for snorkelling, beaches or alligator spotting.",
+      "warning": ""
     }
   }
 }

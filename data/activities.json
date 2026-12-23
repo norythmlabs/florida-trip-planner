@@ -939,30 +939,6 @@
     "checked": "2026-12-23"
   },
   {
-    "id": "miami-seaquarium",
-    "name": "Miami Seaquarium",
-    "area": "Miami",
-    "place": "key-biscayne",
-    "lat": 25.733,
-    "lng": -80.1656,
-    "type": "main",
-    "hours": 3.5,
-    "cost": 141,
-    "costBasis": "official",
-    "tags": [
-      "nature"
-    ],
-    "queue": "low",
-    "thrill": "none",
-    "book": true,
-    "fullDay": false,
-    "evergladesFee": false,
-    "description": "Dolphin and sea lion shows and animal encounters, on Virginia Key.",
-    "tip": "Buy online: the gate price is about $50 an adult. Children aged 10 and over pay the adult price. Parking is extra.",
-    "url": "https://miamiseaquarium.com/",
-    "checked": "2026-12-23"
-  },
-  {
     "id": "crane-point",
     "name": "Crane Point Museum and Nature Center",
     "area": "Keys",
@@ -1155,6 +1131,30 @@
     "description": "A theme park with marine-life shows, rides and animal encounters. Plan for a full day.",
     "tip": "Prices depend on the date and can be much lower. The figure is a reseller price for one day, including tax. Check seaworld.com.",
     "url": "https://seaworld.com/orlando/tickets/",
+    "checked": "2026-12-23"
+  },
+  {
+    "id": "fairchild-garden",
+    "name": "Fairchild Tropical Botanic Garden",
+    "area": "Miami",
+    "place": "miami",
+    "lat": 25.6785,
+    "lng": -80.2743,
+    "type": "main",
+    "hours": 3,
+    "cost": 86,
+    "costBasis": "official",
+    "tags": [
+      "nature"
+    ],
+    "queue": "low",
+    "thrill": "none",
+    "book": false,
+    "fullDay": false,
+    "evergladesFee": false,
+    "description": "A large tropical botanic garden in Coral Gables, with shaded paths, rare palms and plants from around the world.",
+    "tip": "Buying online saves $5 a ticket. Children aged 3 to 11 pay the child price and under-3s go free. Open daily 10 to 5, closed on 25 December. Parking is free.",
+    "url": "https://fairchildgarden.org/hours-admission",
     "checked": "2026-12-23"
   }
 ]
