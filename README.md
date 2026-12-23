@@ -2,10 +2,10 @@
 
 A small website for choosing holiday activities as a family and working out where to stay.
 
-- **Choose:** 36 activities. Two parents and Claude Sonnet each score them on five levels.
+- **Choose:** 36 activities. Two parents and Claude Sonnet each score them on five levels. A map follows the scrolling: point at an activity, or tap it on a phone, to highlight its pin.
 - **Our trip:** the activities that fit, the hotel areas, and a day-by-day outline.
 
-Votes and names stay in the browser. They are not uploaded, so use one device, and download a backup now and then.
+Votes and names stay in the browser. They are not uploaded, so use one device, and download a backup now and then. The map pictures come from OpenStreetMap, which therefore sees the IP address of anyone who opens the Choose page.
 
 ## Set up (once)
 
@@ -35,7 +35,7 @@ Driving times in `data/places.json` are estimates. Prices, opening days and clos
 
 ## Change things
 
-- Activities: `data/activities.json`. Tests expect 36.
+- Activities: `data/activities.json`. Tests expect 36. `lat` and `lng` place the pin on the map.
 - Nights, driving limits, hotel areas, driving times: `data/places.json`.
 - Tests: `npm test` (Node 22 or later).
 - Local preview: `python -m http.server`, then open `http://localhost:8000`.

@@ -1,47 +1,156 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <!-- Text encoding. This must stay within the first 1024 bytes of the file, because browsers
+       stop looking for it after that. So it goes first, and the long introduction waits its turn. -->
   <meta charset="utf-8">
+
+  <!--
+    ============================================================================
+    index.html: the "Choose" page, where the voting happens
+    ============================================================================
+    What it does:
+      Lists all the activity ideas so that each parent can vote on them, and lets the
+      family adjust what matters to them before asking the AI for its scores.
+
+    How it works:
+      This file is mostly empty boxes with ids. js/choose.js loads the JSON files in data/,
+      then fills the boxes in. If you are looking for the activities themselves, they are in
+      data/activities.json. Nothing to see here but the furniture.
+
+    Who else is involved:
+      css/style.css   the looks, shared with plan.html
+      js/choose.js    everything that moves on this page
+      js/store.js     votes and settings, saved in this browser only
+      js/map.js       the map and its pins, drawn with js/vendor/leaflet
+      plan.html       the other page, which turns the votes into a trip
+
+    Good to know:
+      js/choose.js finds its boxes by id. Rename an id here without renaming it there, and
+      that part of the page goes as quiet as an alligator pretending to be a log.
+  -->
+
+  <!-- Use the real width of the phone. Without this, phones pretend to be a desktop screen
+       and shrink everything to a size only ants can vote on. -->
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- Ask search engines not to list this page. This is a polite request, not a lock:
+       anyone who has the address can still open the site. -->
   <meta name="robots" content="noindex">
+
   <title>Choose activities · Florida planner</title>
+
+  <!-- An empty icon. Browsers ask for /favicon.ico by themselves, and without this line they
+       would log a "not found" error on every visit. -->
   <link rel="icon" href="data:,">
+
+  <!-- Leaflet's own styles go first, so that ours can overrule them. It is the map library, and we
+       keep a copy in the project instead of borrowing one from another website. -->
+  <link rel="stylesheet" href="js/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/style.css">
+
+  <!-- Leaflet is a classic script, not a module. "defer" makes it wait for the page and still run
+       before choose.js below, which needs it. Swap the two and Florida disappears. -->
+  <script defer src="js/vendor/leaflet/leaflet.js"></script>
+
+  <!-- type="module" does two useful things: it allows "import" between our script files, and it
+       makes the browser wait until the whole page has been read before running the script. That is
+       why this can sit up here in the head and still find every box below.
+       Trap: modules do not load when the file is opened directly from a folder (file://).
+       Use the published site or a local web server. -->
   <script type="module" src="js/choose.js"></script>
 </head>
 <body>
+
+  <!-- ===== Top bar: the same on both pages, so nobody gets lost ===== -->
   <header class="top">
     <strong>Florida planner</strong>
+    <!-- aria-current="page" marks the page we are on. Screen readers announce it, and the
+         stylesheet uses it to highlight the link. In plan.html it sits on the other link. -->
     <nav><a href="index.html" aria-current="page">Choose</a><a href="plan.html">Our trip</a></nav>
   </header>
-  <main>
+
+  <!-- "wide" makes room for the map beside the cards on a large screen. -->
+  <main class="wide">
     <h1>What do we want to do?</h1>
+    <!-- "About twice as many" is deliberate: having to choose is the whole point of voting.
+         Doing everything would need a second holiday, which is a different app. -->
     <p class="lead">There are about twice as many ideas here as will fit. Vote on each one, then see what works on <a href="plan.html">Our trip</a>.</p>
+
+    <!-- Messages from the app, such as "Backup restored" or a warning that votes are not being
+         saved. role="status" makes screen readers read new messages aloud. Empty until needed. -->
     <div id="notice" role="status"></div>
 
+    <!-- ===== Who is voting? =====
+         This strip sticks to the top of the screen while scrolling (see .voter in style.css), so
+         you can always see whose votes you are casting. Voting for the airboat in someone else's
+         name is how family legends begin. -->
     <section class="voter" aria-label="Who is voting">
+      <!-- choose.js adds one button per parent here, using the names saved in this browser. -->
       <div id="voters" class="segmented" role="group" aria-label="Voting as"></div>
+      <!-- Progress for the selected parent, in the form "12 of 36 voted". -->
       <p id="progress"></p>
     </section>
 
+    <!-- ===== What matters to us =====
+         A <details> element opens and closes by itself, with no script. It starts closed to keep
+         the voting cards near the top, like the good snacks in the cool box. -->
     <details class="panel" id="criteria-panel">
+      <!-- ai-status says whether the AI scores are pending, up to date or out of date. It is in
+           the summary so that it stays visible while the panel is closed. -->
       <summary>What matters to us <span id="ai-status"></span></summary>
+      <!-- choose.js adds the importance sliders, the custom criteria, the queue and thrill limits,
+           and the "Refresh AI scores" button. -->
       <div id="criteria"></div>
     </details>
 
+    <!-- ===== Names and backup =====
+         Votes and names exist only in this browser. Clearing the browser's data deletes them, and
+         a downloaded backup is the only way to get them back. -->
     <details class="panel">
       <summary>Names and backup</summary>
+      <!-- choose.js adds the name fields and the download and restore buttons. When the site is not
+           running on github.io, it also adds a field for the GitHub repository. -->
       <div id="settings"></div>
     </details>
 
+    <!-- ===== Filters =====
+         They only change which cards are shown. Hidden activities keep their votes: they have gone
+         for a swim, not left the state. The "f-" in the ids stands for "filter". -->
     <section class="filters" aria-label="Filters">
+      <!-- Only "All areas" is written here, and its empty value means "no filter". choose.js adds
+           the real areas from the data, so a new area appears without touching this file. -->
       <label>Area <select id="f-area"><option value="">All areas</option></select></label>
+      <!-- The values "main" and "light" must match the "type" field in data/activities.json.
+           The planner aims for one of each on a full day. -->
       <label>Type <select id="f-type"><option value="">All</option><option value="main">Main (half day or more)</option><option value="light">Light (1 to 3 hours)</option></select></label>
+      <!-- Shows what the selected parent still has to vote on. A card you have just voted on stays
+           in place until the list is next redrawn, so it doesn't vanish from under your thumb. -->
       <label class="check"><input type="checkbox" id="f-todo"> Not voted yet</label>
     </section>
+
+    <!-- How many activities match the filters. role="status" announces changes to screen readers. -->
     <p id="count" role="status"></p>
-    <div id="cards" class="cards"></div>
+
+    <!-- The map and the cards share this box. The map can only stick to the screen while its
+         parent is in view, so it follows the cards all the way down and then stops. -->
+    <div id="browse">
+      <!-- ===== The map =====
+           Follows the scrolling: beside the cards on a wide screen, above them on a phone. js/map.js
+           draws one pin per activity, and pointing at a card highlights its pin. It starts hidden and
+           stays that way if the map library does not load, because an empty box helps nobody find
+           Key West. -->
+      <div id="map" role="region" aria-label="Map of the activities" hidden></div>
+
+      <!-- ===== The activity cards =====
+           The stars of the show. choose.js builds one card per activity: description, facts, the AI's
+           opinion and five vote buttons, from "No way" to "Must do". No queue, for once. -->
+      <div id="cards" class="cards"></div>
+    </div>
   </main>
+
+  <!-- Shown only when JavaScript is turned off. Without it, the page would be a set of empty boxes
+       with no explanation. -->
   <noscript>This page needs JavaScript.</noscript>
 </body>
 </html>

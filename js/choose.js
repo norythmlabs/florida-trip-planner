@@ -1,4 +1,5 @@
 import { LEVELS, PARENTS, downloadBackup, el, levelLabel, load, loadData, money, parseBackup, repoFor, sameCriteria, save } from './store.js';
+import { createMap } from './map.js';
 
 const $ = id => document.getElementById(id);
 const LABELS = {
@@ -11,6 +12,7 @@ const BASIS = { official: 'operator price', 'third-party': 'price from a guide',
 
 let state = load();
 let data;
+let map = null; // the pins, or null if the map could not be drawn
 const criteria = () => state.criteria ?? data.criteria;
 
 function notice(text, bad = false) {
@@ -83,6 +85,8 @@ function renderCards() {
   const list = data.activities.filter(a => (!area || a.area === area) && (!type || a.type === type)
     && (!todo || !(a.id in state.votes[state.active])));
   $('count').textContent = list.length ? `${list.length} activities` : 'Nothing matches these filters.';
+  // The highlighted card may be about to disappear. Its pin stays, like all the others.
+  map?.clear();
   $('cards').replaceChildren(...list.map(card));
 }
 
@@ -175,6 +179,51 @@ function renderSettings() {
     el('p', { className: 'small' }, 'Names and votes stay in this browser and are never uploaded. Clearing the browser\'s data deletes them, so keep a backup.'));
 }
 
+/**
+ * Show the map and connect it to the cards, so that pointing at an activity highlights its pin.
+ * If anything goes wrong, the map is hidden again and the rest of the page works without it.
+ */
+function startMap() {
+  const box = $('map'), browse = $('browse'), cards = $('cards');
+  try {
+    // Leaflet measures the box, so it must have its final size before the map is created.
+    box.hidden = false;
+    browse.classList.add('with-map');
+    map = createMap(box, data.activities);
+  } catch (e) {
+    console.error(e);
+  }
+  if (!map) {
+    box.hidden = true;
+    browse.classList.remove('with-map');
+    return;
+  }
+
+  // The map sticks just below the voter strip. The strip grows when long names wrap onto a second
+  // line, so measure it instead of guessing. Guessing is for how long the drive to Key West takes.
+  const strip = document.querySelector('.voter');
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--voter-height', `${strip.offsetHeight}px`);
+  }).observe(strip);
+
+  // One set of listeners on the whole list, not one per card: they survive every redraw.
+  const show = e => {
+    // card() gives each card the id "a-" followed by the activity's own id.
+    const node = e.target.closest('.card');
+    // In the gap between two cards, keep the last pin. Clearing it would make the map flicker.
+    if (node) map.highlight(node.id.slice(2));
+  };
+  // Fingers also fire pointerover, when they are only trying to scroll. They use click instead.
+  cards.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') show(e); });
+  cards.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') map.clear(); });
+  cards.addEventListener('click', show);
+  // The same help for people who travel by Tab key.
+  cards.addEventListener('focusin', show);
+  cards.addEventListener('focusout', e => {
+    if (e.relatedTarget && !cards.contains(e.relatedTarget)) map.clear();
+  });
+}
+
 function renderAll() { renderVoters(); renderCriteria(); renderSettings(); renderAiStatus(); renderCards(); }
 
 try {
@@ -182,6 +231,7 @@ try {
   $('f-area').append(...[...new Set(data.activities.map(a => a.area))].map(a => el('option', { value: a }, a)));
   for (const id of ['f-area', 'f-type', 'f-todo']) $(id).addEventListener('change', renderCards);
   renderAll();
+  startMap();
 } catch (e) {
   console.error(e);
   notice('The activities could not be loaded. Check your connection and reload the page.', true);
