@@ -85,10 +85,22 @@ main.wide { max-width: 1500px; }
 /* A pin is a square with one sharp corner, turned until that corner points down. The size must match
    PIN in js/map.js. The inner span grows from its tip, so the tip never leaves the venue. */
 .pin span { position: absolute; left: 0; top: 0; width: 22px; height: 26px; transform-origin: 50% 100%; transition: transform .15s; }
-.pin span::before { content: ""; position: absolute; left: 1px; top: 1px; width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50% 50% 0 50%; background: var(--sea); box-shadow: 0 1px 3px rgb(0 0 0 / .5); transform: rotate(45deg); }
-/* The highlighted pin differs in size as well as colour, for people who cannot tell the two colours apart. */
+.pin span::before { content: ""; position: absolute; left: 1px; top: 1px; width: 20px; height: 20px; border: 2px solid var(--pin-edge); border-radius: 50% 50% 0 50%; background: var(--pin); box-shadow: 0 1px 3px rgb(0 0 0 / .5); transform: rotate(45deg); }
+/* Pin colours follow the votes of the person selected at the top. js/map.js adds the class.
+   No class means no vote yet: a white pin, with a dark edge so that it shows up on a pale map. */
+.pin { --pin: #fff; --pin-edge: var(--ink); }
+.pin.yes { --pin: #1b8745; --pin-edge: #fff; }
+.pin.maybe { --pin: #e98300; --pin-edge: #fff; }
+.pin.no { --pin: #c62828; --pin-edge: #fff; }
+/* Red and green look alike to many people, so each answer also gets a sign. */
+.pin span::after { position: absolute; left: 0; top: 1px; width: 22px; text-align: center; color: #fff; font: 700 12px/20px system-ui, "Segoe UI", sans-serif; }
+.pin.yes span::after { content: "✓"; }
+.pin.maybe span::after { content: "–"; }
+.pin.no span::after { content: "✕"; }
+/* The highlighted pin keeps its vote colour. Only its size and dark edge change, because any extra
+   colour would look like a fifth kind of answer. */
+.pin.on { --pin-edge: var(--ink); }
 .pin.on span { transform: scale(1.7); }
-.pin.on span::before { background: var(--coral); }
 /* Leaflet keeps names on one line. Ours can be long, and a phone is narrow, so let them wrap. */
 .pin-name { width: max-content; max-width: 160px; white-space: normal; color: var(--ink); font-size: .85rem; font-weight: 600; line-height: 1.25; }
 /* Some visitors get dizzy from movement, so the pin changes size without animation for them. */

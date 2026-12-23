@@ -29,6 +29,8 @@ function renderVoters() {
   }, state.names[p])));
   const done = data.activities.filter(a => a.id in state.votes[state.active]).length;
   $('progress').textContent = `${state.names[state.active]}: ${done} of ${data.activities.length} voted`;
+  // This runs after every vote, change of voter and restored backup: just when the pins need new colours.
+  map?.showVotes(state.votes[state.active]);
 }
 
 function vote(activity, value) {
@@ -198,6 +200,8 @@ function startMap() {
     browse.classList.remove('with-map');
     return;
   }
+  // The votes were drawn before the map existed, so colour the pins for the first time here.
+  map.showVotes(state.votes[state.active]);
 
   // The map sticks just below the voter strip. The strip grows when long names wrap onto a second
   // line, so measure it instead of guessing. Guessing is for how long the drive to Key West takes.

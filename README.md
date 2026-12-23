@@ -2,7 +2,7 @@
 
 A small website for choosing holiday activities as a family and working out where to stay.
 
-- **Choose:** 36 activities. Two parents and Claude Sonnet each score them on five levels. A map follows the scrolling: point at an activity, or tap it on a phone, to highlight its pin.
+- **Choose:** 36 activities. Two parents and Claude Sonnet each score them on five levels. A map follows the scrolling: point at an activity, or tap it on a phone, to highlight its pin. Pins show the votes of the selected parent: green for "Like it" and "Must do", orange for "Don't mind", red for "Rather not" and "No way", white for no vote yet.
 - **Our trip:** the activities that fit, the hotel areas, and a day-by-day outline.
 
 Votes and names stay in the browser. They are not uploaded, so use one device, and download a backup now and then. The map pictures come from OpenStreetMap, which therefore sees the IP address of anyone who opens the Choose page.

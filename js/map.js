@@ -22,7 +22,7 @@ const PIN = [22, 26];
  *
  * @param {HTMLElement} element     The box to draw in. It must be visible, because Leaflet measures it.
  * @param {object[]} activities     Each needs an id, a name, and its lat and lng.
- * @returns {{ highlight: (id: string) => void, clear: () => void } | null}
+ * @returns {{ highlight: (id: string) => void, clear: () => void, showVotes: (votes: object) => void } | null}
  *   Null if Leaflet did not load. The page must then carry on without a map, as people did for centuries.
  */
 export function createMap(element, activities) {
@@ -92,10 +92,28 @@ export function createMap(element, activities) {
     // Moves the map only if the pin is outside the view. The extra room is for the pin itself,
     // which stands above its own location, and for the credit line at the bottom.
     map.panInside(pin.getLatLng(), {
-      paddingTopLeft: [16, 40], paddingBottomRight: [16, 32], animate: !calm.matches,
+      paddingTopLeft: [26, 48], paddingBottomRight: [26, 32], animate: !calm.matches,
     });
     pin.openTooltip();
   }
 
-  return { highlight, clear };
+  /**
+   * Colour every pin by one person's votes: green for yes, orange for "Don't mind", red for no,
+   * and white for no vote yet. The colours themselves are in css/style.css.
+   *
+   * @param {Object<string, number>} votes Activity id to vote, from -2 to 2. No entry means no vote.
+   */
+  function showVotes(votes) {
+    for (const [id, pin] of pins) {
+      const { classList } = pin.getElement();
+      const v = votes[id];
+      // Comparing undefined with a number is always false, so a pin without a vote gets no class
+      // and stays white, like a tourist on the first day.
+      classList.toggle('yes', v > 0);
+      classList.toggle('maybe', v === 0);
+      classList.toggle('no', v < 0);
+    }
+  }
+
+  return { highlight, clear, showVotes };
 }
