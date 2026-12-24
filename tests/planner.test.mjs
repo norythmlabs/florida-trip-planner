@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { averageLevel, bestPlans, buildPlan, combine, driveTimes, isEligible, nightSplits, recommend, routes } from '../js/planner.js';
+import { averageLevel, bestPlans, buildPlan, combine, describePlans, driveTimes, isEligible, nightSplits, recommend, routes } from '../js/planner.js';
 
 const load = f => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
 const places = load('places.json');
@@ -109,4 +109,30 @@ test('recommends the fewest hotels that reach the threshold', () => {
 
 test('no plan when nothing is liked', () => {
   assert.deepEqual(bestPlans(activities.map(a => combine(a, { p1: -1 })), places), []);
+});
+
+/** A trip with only what describePlans() looks at: hotels, score, number of activities and driving. */
+const trip = (hotels, value, activities, drive) => ({ route: Array(hotels).fill('x'), value, chosen: Array(activities).fill({}), drive });
+
+test('the hotel options are explained in words, compared with the recommended trip', () => {
+  // The real Florida example that nobody could read as a table.
+  const plans = [trip(1, 51, 9, 525), trip(2, 64, 11, 735), trip(3, 100, 14, 1045), trip(4, 97, 14, 750), trip(5, 92, 13, 795)];
+  const out = describePlans(plans, recommend(plans));
+  assert.deepEqual(out.map(o => o.plan.route.length), [3, 1, 2, 4, 5], 'the recommended trip comes first');
+  assert.deepEqual(out.filter(o => o.recommended).length, 1);
+  assert.equal(out[0].match, 'The best match for your votes');
+  assert.deepEqual(out[1].facts, ['5 fewer activities', 'About 8h30 less driving', '2 fewer hotel moves']);
+  assert.equal(out[1].match, 'Misses many favourites');
+  assert.deepEqual(out[3].facts, ['Same number of activities', 'About 5h less driving', '1 more hotel move']);
+  assert.equal(out[3].match, 'Almost as good a match as the best trip');
+  assert.equal(out[4].facts[0], '1 fewer activity');
+  assert.deepEqual(out.filter(o => o.lessDriving).map(o => o.plan.route.length), [4], 'a poor match never gets the label');
+});
+
+test('one option, or two that drive the same, are described without odd wording', () => {
+  const only = trip(2, 10, 5, 300);
+  assert.deepEqual(describePlans([only], only).map(o => [o.recommended, o.lessDriving, o.facts]), [[true, false, []]]);
+  const other = trip(3, 10, 6, 320);
+  const [, second] = describePlans([only, other], only);
+  assert.deepEqual(second.facts, ['1 more activity', 'About the same driving', '1 more hotel move']);
 });

@@ -152,3 +152,60 @@ export function recommend(plans, threshold = 0.9) {
   const top = Math.max(...plans.map(p => p.value));
   return [...plans].sort((a, b) => a.route.length - b.route.length).find(p => p.value >= threshold * top - 1e-9);
 }
+
+/** Below this difference in driving (minutes), two trips feel the same: that is one petrol stop. */
+const SAME_DRIVE = 30;
+/** A trip earns the "Less driving" label only if it saves at least this much (minutes)... */
+const WORTH_SAVING = 120;
+/** ...and still matches the votes nearly as well as the best trip. The same 90% as recommend(). */
+const GOOD_MATCH = 0.9;
+
+/** Whole and half hours only, such as "5h" or "2h30". Nobody plans a holiday to the minute. */
+const roughly = min => {
+  const half = Math.max(1, Math.round(min / 30));
+  return `${half >= 2 ? `${Math.floor(half / 2)}h` : ''}${half % 2 ? (half >= 2 ? '30' : '30 min') : ''}`;
+};
+
+/** How well a trip fits the votes, in words. `share` is its score divided by the best score. */
+function matchWords(share) {
+  if (share >= 1 - 1e-9) return 'The best match for your votes';
+  if (share >= 0.97) return 'Almost as good a match as the best trip';
+  if (share >= GOOD_MATCH) return 'A very good match';
+  return share >= 0.7 ? 'Misses some favourites' : 'Misses many favourites';
+}
+
+/**
+ * Explain the trips from bestPlans() in plain words, by comparing each one with the recommended trip.
+ * A percentage needs a manual; "3 fewer activities" does not.
+ *
+ * @param {object[]} plans Plans from bestPlans(). At least one.
+ * @param {object} pick    The recommended one, from recommend(). Must be in `plans`.
+ * @returns {{ plan: object, recommended: boolean, lessDriving: boolean, match: string, facts: string[] }[]}
+ *   The recommended trip first, then the others from fewest to most hotels. `facts` is empty for
+ *   the recommended trip: the page shows its totals instead.
+ */
+export function describePlans(plans, pick) {
+  const best = Math.max(...plans.map(p => p.value));
+  // Only one trip gets the label. Two "less driving" signs would send the family round the roundabout.
+  const relaxed = plans
+    .filter(p => p !== pick && p.value >= GOOD_MATCH * best - 1e-9 && pick.drive - p.drive >= WORTH_SAVING)
+    .sort((a, b) => a.drive - b.drive)[0];
+  const compare = p => {
+    const activities = p.chosen.length - pick.chosen.length;
+    const drive = p.drive - pick.drive;
+    const moves = p.route.length - pick.route.length;
+    const count = Math.abs(activities);
+    return [
+      activities === 0 ? 'Same number of activities' : `${count} ${activities > 0 ? 'more' : 'fewer'} ${count === 1 ? 'activity' : 'activities'}`,
+      Math.abs(drive) < SAME_DRIVE ? 'About the same driving' : `About ${roughly(Math.abs(drive))} ${drive > 0 ? 'more' : 'less'} driving`,
+      `${Math.abs(moves)} ${moves > 0 ? 'more' : 'fewer'} hotel ${Math.abs(moves) === 1 ? 'move' : 'moves'}`,
+    ];
+  };
+  return [pick, ...plans.filter(p => p !== pick).sort((a, b) => a.route.length - b.route.length)].map(p => ({
+    plan: p,
+    recommended: p === pick,
+    lessDriving: p === relaxed,
+    match: matchWords(p.value / best),
+    facts: p === pick ? [] : compare(p),
+  }));
+}

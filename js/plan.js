@@ -1,4 +1,4 @@
-import { bestPlans, combine, isEligible, recommend } from './planner.js';
+import { bestPlans, combine, describePlans, isEligible, recommend } from './planner.js';
 import { blank, el, levelLabel, load, loadData, minutes, money, projectFromUrl, sameCriteria, save } from './store.js';
 import { startSync } from './sync.js';
 import { readyFor } from './gate.js';
@@ -39,9 +39,37 @@ function votesTable(list, caption) {
       el('td', {}, a.score === null ? '' : signed(a.score), !a.complete && el('small', {}, ' partial')))))));
 }
 
+/**
+ * One option under "How many hotels?": the recommended trip with its totals, or another trip with
+ * what it gains and loses. The words come from describePlans() in js/planner.js.
+ *
+ * @param {object} option One entry from describePlans().
+ * @param {boolean} on    True if this trip is the one shown on the rest of the page.
+ */
+function hotelCard({ plan, recommended, lessDriving, match, facts }, on) {
+  const lines = recommended
+    ? [plural(plan.chosen.length, 'activity').replace('activitys', 'activities'), `${minutes(plan.drive)} of driving in total`]
+    : facts;
+  return el('li', { className: on ? 'on' : '' },
+    recommended && el('span', { className: 'badge' }, 'Recommended'),
+    lessDriving && el('span', { className: 'badge less' }, 'Less driving'),
+    el('h3', {}, plural(plan.route.length, 'hotel')),
+    el('p', {}, plan.route.map((b, i) => `${baseName(b)} (${plural(plan.nights[i], 'night')})`).join(' → ')),
+    el('ul', {}, lines.map(f => el('li', {}, f)), el('li', {}, match)),
+    on ? el('p', { className: 'shown' }, 'Shown on this page')
+      : el('button', { type: 'button', onclick: () => {
+        shown = plan.route.length;
+        render();
+        // The button has just disappeared, and the trip is described from the top of the page.
+        // Moving the focus there takes keyboard and screen reader users along for the ride.
+        $('trip-title').focus();
+      } }, 'See this trip'));
+}
+
 function render() {
-  const best = Math.max(...plans.map(p => p.value));
-  const pick = recommend(plans, state.threshold / 100);
+  // Always the usual 90%. Older versions had a slider for it; a value it saved is ignored on
+  // purpose, because nobody could see or change it any more.
+  const pick = recommend(plans);
   const plan = plans.find(p => p.route.length === shown) ?? pick;
   const byScore = (a, b) => b.score - a.score;
   const chosen = new Set(plan.chosen.map(a => a.id));
@@ -50,30 +78,17 @@ function render() {
   const cost = plan.chosen.reduce((s, a) => s + a.cost, 0);
   const everglades = plan.chosen.some(a => a.evergladesFee);
 
-  const threshold = el('input', { type: 'range', min: '50', max: '100', step: '5', value: String(state.threshold), onchange: e => {
-    state.threshold = +e.target.value; shown = undefined; save(state); render(); $('threshold')?.focus();
-  }, id: 'threshold' });
-
   $('plan').replaceChildren(
     el('section', {},
-      el('h2', {}, plan === pick ? `Recommended: ${plural(plan.route.length, 'hotel')}` : `Alternative: ${plural(plan.route.length, 'hotel')}`),
+      el('h2', { id: 'trip-title', tabIndex: -1 }, plan === pick ? `Recommended: ${plural(plan.route.length, 'hotel')}` : `Alternative: ${plural(plan.route.length, 'hotel')}`),
       el('ol', { className: 'route' }, plan.route.map((b, i) => el('li', {}, el('strong', {}, baseName(b)), el('span', {}, plural(plan.nights[i], 'night'))))),
       el('p', {}, `${plural(plan.chosen.length, 'activity').replace('activitys', 'activities')}, ${minutes(plan.drive)} of driving in total, about $${cost.toLocaleString('en-US')} for activities. Look for a family room or suite for five in each area.`),
       everglades && el('p', { className: 'note' }, 'Everglades entry is not in that total: $35 per car, plus $100 for each person aged 16+ living outside the US. A $250 annual pass for non-residents covers both.')),
 
     el('section', {},
-      el('h2', {}, 'Is another hotel worth it?'),
-      el('p', {}, 'Each row is the best trip with that number of hotels. 100% is the best score any of them reaches.'),
-      el('div', { className: 'scroll' }, el('table', { className: 'compare' },
-        el('thead', {}, el('tr', {}, ['Hotels', 'Where', 'Activities', 'Score', 'Driving', ''].map(h => el('th', { scope: 'col' }, h)))),
-        el('tbody', {}, plans.map(p => el('tr', { className: p === plan ? 'on' : '' },
-          el('th', { scope: 'row' }, String(p.route.length)),
-          el('td', {}, p.route.map((b, i) => `${baseName(b)} (${p.nights[i]})`).join(' → ')),
-          el('td', {}, String(p.chosen.length)),
-          el('td', {}, `${Math.round(100 * p.value / best)}%`),
-          el('td', {}, minutes(p.drive)),
-          el('td', {}, p === plan ? 'Shown' : el('button', { type: 'button', onclick: () => { shown = p.route.length; render(); } }, 'Show'))))))),
-      el('label', { className: 'slider' }, el('span', {}, `Recommend the fewest hotels that reach ${state.threshold}% of the best score`), threshold)),
+      el('h2', {}, 'How many hotels?'),
+      el('p', {}, 'Changing hotel brings more places within reach, but means more packing. We recommend the fewest hotels that still cover nearly all your favourites.'),
+      el('ul', { className: 'options' }, describePlans(plans, pick).map(o => hotelCard(o, o.plan === plan)))),
 
     el('section', {},
       el('h2', {}, 'Day by day'),

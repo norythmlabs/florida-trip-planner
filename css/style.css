@@ -13,7 +13,7 @@ a { color: var(--sea); }
 small, .small { font-size: .85rem; color: var(--muted); }
 .lead { max-width: 60ch; }
 
-.top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--sea); color: #fff; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--sea); color: #fff; }
 .top nav { display: flex; gap: .25rem; }
 .top a { color: #fff; text-decoration: none; padding: .4rem .8rem; border-radius: 6px; }
 .top a[aria-current] { background: #fff; color: var(--sea); }
@@ -128,14 +128,24 @@ section { margin: 1.5rem 0; }
 .route { display: flex; flex-wrap: wrap; gap: .6rem; padding: 0; list-style: none; }
 .route li { flex: 1 1 150px; background: var(--sea); color: #fff; border-radius: 8px; padding: .8rem 1rem; }
 .route strong, .route span { display: block; }
+/* "How many hotels?" on Our trip: one card per number of hotels. The outline marks the trip on show. */
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem; padding: 0; list-style: none; }
+.options > li { display: flex; flex-direction: column; align-items: flex-start; padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.options > li.on { outline: 3px solid var(--sea); }
+.options h3 { margin: 0; font-size: 1.15rem; }
+.options ul { margin: .4rem 0 .8rem; padding-left: 1.1rem; }
+/* Pushes the last line down, so that the buttons of a row line up. */
+.options > li > :last-child { margin-top: auto; margin-bottom: 0; }
+.badge { margin-bottom: .4rem; padding: .1rem .5rem; border-radius: 6px; background: var(--sea); color: #fff; font-size: .82rem; font-weight: 700; }
+.badge.less { background: var(--sun); color: var(--ink); }
+.shown { font-weight: 600; color: var(--sea); }
+#trip-title:focus { outline: none; }
 .scroll { overflow-x: auto; margin: .8rem 0; }
 table { width: 100%; border-collapse: collapse; background: var(--card); font-size: .93rem; }
 caption { text-align: left; font-weight: 700; padding: .4rem 0; background: var(--paper); }
 th, td { text-align: left; vertical-align: top; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
 tbody th { font-weight: 600; min-width: 9rem; }
-.compare tbody th { min-width: 0; }
 th small { font-weight: 400; display: block; }
-tr.on { background: var(--sea-soft); }
 .t-2, .t-1 { color: var(--coral); }
 .none { color: var(--muted); }
 .days { list-style: none; padding: 0; }
@@ -146,10 +156,9 @@ tr.on { background: var(--sea-soft); }
 .drive { text-align: right; color: var(--muted); font-size: .9rem; }
 .votes-table small { display: block; }
 @media (max-width: 560px) {
-  .votes-table, .compare { font-size: .8rem; }
-  .votes-table th, .votes-table td, .compare th, .compare td { padding: .4rem .25rem; }
+  .votes-table { font-size: .8rem; }
+  .votes-table th, .votes-table td { padding: .4rem .25rem; }
   .votes-table tbody th { min-width: 6.5rem; }
-  .compare button { padding: .4rem; }
   .days > li { grid-template-columns: 1fr auto; }
   .days > li > div { grid-column: 1 / -1; grid-row: 2; }
 }
