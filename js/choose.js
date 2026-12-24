@@ -1,14 +1,12 @@
-import { LEVELS, PARENTS, blank, downloadBackup, el, levelLabel, load, loadData, parseBackup, projectFromUrl, repoFor, sameCriteria, save } from './store.js';
+import { LEVELS, blank, downloadBackup, el, levelLabel, load, parseBackup, projectFromUrl, sameCriteria, save, votersOf } from './store.js';
+import { CRITERIA, LIMITS } from './project-form.js';
+import { isStuck, jobOf, loadTrip, research, setRemoved, updateTrip } from './trip.js';
 import { aiOpinion, details, source } from './card.js';
 import { startMap } from './map.js';
 import { lastSynced, signOut, startSync, syncNow } from './sync.js';
-import { readyFor } from './gate.js';
+import { isReady, readyFor } from './gate.js';
 
 const $ = id => document.getElementById(id);
-const LABELS = {
-  snorkelling: 'Snorkelling', beaches: 'Beautiful beaches', steak: 'Good steakhouses', city: 'City sights',
-  keys: 'The Keys', nature: 'Natural landscapes', alligators: 'Alligators',
-};
 
 /** The trip this page shows, from ?project=<id> in the address. Without one, the projects page takes over. */
 const projectId = projectFromUrl();
@@ -26,7 +24,7 @@ function persist() {
 }
 
 function renderVoters() {
-  $('voters').replaceChildren(...PARENTS.map(p => el('button', {
+  $('voters').replaceChildren(...votersOf(state).map(p => el('button', {
     type: 'button', 'aria-pressed': String(state.active === p),
     onclick: () => { state.active = p; persist(); renderVoters(); renderCards(); },
   }, state.names[p])));
@@ -47,12 +45,10 @@ function vote(activity, value) {
 }
 
 function card(a) {
-  const other = PARENTS.find(p => p !== state.active);
   const mine = state.votes[state.active][a.id];
   const voted = mine !== undefined;
-  const theirs = state.votes[other][a.id];
   const node = el('article', { className: 'card', id: `a-${a.id}` },
-    details(a),
+    details(a, data.project),
     aiOpinion(data.ai.scores[a.id]),
     el('div', { className: 'votes', role: 'group', 'aria-label': `${state.names[state.active]}'s vote for ${a.name}` },
       LEVELS.map(l => el('button', {
@@ -64,10 +60,14 @@ function card(a) {
           fresh.querySelector(`.v${CSS.escape(String(l.value))}`)?.focus();
         },
       }, l.label))),
-    el('p', { className: 'other' }, theirs === undefined
-      ? `${state.names[other]} has not voted yet.`
-      : voted ? `${state.names[other]}: ${levelLabel(theirs)}` : `${state.names[other]} has voted. Vote to see it.`),
-    source(a));
+    votersOf(state).filter(p => p !== state.active).map(p => {
+      const theirs = state.votes[p][a.id];
+      return el('p', { className: 'other' }, theirs === undefined
+        ? `${state.names[p]} has not voted yet.`
+        : voted ? `${state.names[p]}: ${levelLabel(theirs)}` : `${state.names[p]} has voted. Vote to see it.`);
+    }),
+    source(a),
+    el('button', { type: 'button', className: 'link remove', 'aria-label': `Remove ${a.name} from this trip`, onclick: () => move(a, true) }, 'Remove'));
   return node;
 }
 
@@ -79,6 +79,10 @@ function renderCards() {
   // The highlighted card may be about to disappear. Its pin stays, like all the others.
   map?.clear();
   $('cards').replaceChildren(...list.map(card));
+  // Removed activities wait here, at the bottom, like the vegetables on a child's plate.
+  $('removed').hidden = !data.removed.length;
+  $('removed').replaceChildren(el('summary', {}, `Removed activities (${data.removed.length})`),
+    el('ul', {}, data.removed.map(a => el('li', {}, `${a.name} `, el('button', { type: 'button', className: 'link', 'aria-label': `Restore ${a.name}`, onclick: () => move(a, false) }, 'Restore')))));
 }
 
 function renderAiStatus() {
@@ -109,11 +113,51 @@ function select(label, options, value, onchange) {
     Object.entries(options).map(([v, t]) => el('option', { value: v, selected: v === value }, t))));
 }
 
-function refreshScores() {
-  const repo = repoFor(state);
-  if (!repo) { notice('Enter your GitHub repository under "Names and backup" first. Once published, the app finds it by itself.', true); return; }
-  const body = `Submit this issue to refresh the AI scores. It is public and contains only the criteria below.\n\n\`\`\`json\n${JSON.stringify(criteria(), null, 2)}\n\`\`\`\n`;
-  window.open(`https://github.com/${repo}/issues/new?${new URLSearchParams({ title: '[AI scores] Refresh', body })}`, '_blank', 'noopener');
+/**
+ * Ask the server to score every activity again with the criteria on this page, and wait for the
+ * result. This makes a paid call to Claude, so the page asks first.
+ */
+async function refreshScores(button) {
+  if (!confirm('Ask Claude Sonnet to score all activities again with these criteria? This is billed to your Anthropic API key.')) return;
+  button.disabled = true;
+  try {
+    // The server reads the criteria from the database, so they must be there first.
+    await syncNow();
+    await research('rescore', { projectId });
+    notice('Sonnet is scoring the activities. This takes a minute or two.');
+    for (;;) {
+      await new Promise(done => setTimeout(done, 4000));
+      const job = await jobOf(projectId);
+      if (job?.error) throw Object.assign(new Error(job.error), { friendly: true });
+      if (isStuck(job)) throw Object.assign(new Error('The scoring stopped without an answer. Try again.'), { friendly: true });
+      if (job?.step === 'done') break;
+    }
+    data = await loadTrip(projectId);
+    renderAiStatus();
+    renderCards();
+    notice('The AI scores are up to date.');
+  } catch (error) {
+    console.error(error);
+    notice(error.friendly ? error.message : 'The scores could not be refreshed. The old ones are still there.', true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/** Take an activity out of the trip, or put it back, for everyone. The page changes once the database agrees. */
+async function move(activity, removed) {
+  try {
+    await setRemoved(projectId, activity.id, removed);
+  } catch (error) {
+    console.error(error);
+    notice('That could not be saved. Check your connection and try again.', true);
+    return;
+  }
+  data = await loadTrip(projectId);
+  renderVoters();
+  renderCards();
+  drawMap();
+  notice(removed ? `${activity.name} is out of this trip. You can restore it at the bottom of the page.` : `${activity.name} is back.`);
 }
 
 function renderCriteria() {
@@ -128,7 +172,7 @@ function renderCriteria() {
   $('criteria').replaceChildren(
     el('p', {}, '0 means ignore, 5 means very important.'),
     el('div', { className: 'sliders' },
-      Object.entries(c.weights).map(([k, v]) => slider(LABELS[k] ?? k, v, x => changeCriteria(n => { n.weights[k] = x; }))),
+      Object.entries(c.weights).map(([k, v]) => slider(CRITERIA[k] ?? k, v, x => changeCriteria(n => { n.weights[k] = x; }))),
       c.custom.map((x, i) => slider(x.label, x.weight, v => changeCriteria(n => { n.custom[i].weight = v; }),
         el('button', { type: 'button', className: 'link', 'aria-label': `Remove ${x.label}`, onclick: () => changeCriteria(n => n.custom.splice(i, 1), true) }, 'Remove')))),
     el('form', { className: 'row', onsubmit: add }, input, el('button', {}, 'Add criterion')),
@@ -136,9 +180,9 @@ function renderCriteria() {
       select('Queues we accept', { low: 'Short only', medium: 'Up to about 30 min', high: 'Long is fine' }, c.maxQueue, v => changeCriteria(n => { n.maxQueue = v; })),
       select('Thrills we accept', { none: 'None', mild: 'Mild, nothing sensational', high: 'Intense is fine' }, c.maxThrill, v => changeCriteria(n => { n.maxThrill = v; }))),
     el('div', { className: 'row' },
-      el('button', { type: 'button', className: 'primary', onclick: refreshScores }, 'Refresh AI scores'),
+      el('button', { type: 'button', className: 'primary', onclick: e => refreshScores(e.currentTarget) }, 'Refresh AI scores'),
       el('button', { type: 'button', onclick: () => { state.criteria = null; persist(); renderCriteria(); renderAiStatus(); } }, 'Back to defaults')),
-    el('p', { className: 'small' }, 'This opens a filled-in GitHub page. Press the submit button there, then reload this page after two or three minutes. That page is public, so do not add personal details to a criterion.'));
+    el('p', { className: 'small' }, 'New AI scores take a minute or two and are billed to your Anthropic API key.'));
 }
 
 /* ===== Sharing with the family's other computers ===== */
@@ -173,6 +217,27 @@ function syncBlock() {
     } }, 'Sign out'));
 }
 
+/**
+ * A text field for a detail of the trip that is saved straight to the database.
+ *
+ * @param {(value: string) => object|null} fields Turns the text into the columns to save. Null refuses it.
+ */
+function detail(label, value, maxLength, fields) {
+  return el('label', {}, `${label} `, el('input', { type: 'text', maxLength, value, onchange: async e => {
+    const change = fields(e.target.value.trim());
+    if (!change) { e.target.value = value; return; }
+    try {
+      await updateTrip(projectId, change);
+      Object.assign(data.project, change);
+      isReady(data); // also refreshes the name in the top bar
+      notice(`${label} saved.`);
+    } catch (error) {
+      console.error(error);
+      notice(`${label} could not be saved. Check your connection and try again.`, true);
+    }
+  } }));
+}
+
 function renderSettings() {
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0];
@@ -185,18 +250,14 @@ function renderSettings() {
     } catch { notice('That file is not a valid backup. Nothing was changed.', true); }
   } });
   $('settings').replaceChildren(
-    el('div', { className: 'row' }, PARENTS.map((p, i) => el('label', {}, `Name ${i + 1} `, el('input', {
-      type: 'text', maxLength: 30, value: state.names[p],
-      onchange: e => { state.names[p] = e.target.value.trim() || `Parent ${i + 1}`; persist(); renderVoters(); renderCards(); },
+    el('div', { className: 'row' }, votersOf(state).map((p, i) => el('label', {}, `Voter ${i + 1} `, el('input', {
+      type: 'text', maxLength: LIMITS.voterName, value: state.names[p],
+      onchange: e => { state.names[p] = e.target.value.trim() || `Voter ${i + 1}`; persist(); renderVoters(); renderCards(); },
     })))),
-    !/\.github\.io$/i.test(location.hostname) && el('label', {}, 'GitHub repository (owner/name) ', el('input', {
-      type: 'text', value: state.repo,
-      onchange: e => {
-        const v = e.target.value.trim();
-        if (v && !/^[\w.-]+\/[\w.-]+$/.test(v)) { notice('Write the repository as owner/name.', true); return; }
-        state.repo = v; persist(); notice('');
-      },
-    })),
+    el('div', { className: 'row' },
+      detail('Trip name', data.project.name, LIMITS.name, v => (v ? { name: v } : null)),
+      detail('Arrival terminal', data.project.terminals.arrival, LIMITS.terminal, v => ({ terminals: { ...data.project.terminals, arrival: v } })),
+      detail('Departure terminal', data.project.terminals.departure, LIMITS.terminal, v => ({ terminals: { ...data.project.terminals, departure: v } }))),
     syncBlock(),
     el('div', { className: 'row' },
       el('button', { type: 'button', onclick: () => { downloadBackup({ ...state, unsaved: 0 }); state.unsaved = 0; persist(); notice('Backup downloaded.'); } }, 'Download backup'),
@@ -206,16 +267,25 @@ function renderSettings() {
 
 function renderAll() { renderVoters(); renderCriteria(); renderSettings(); renderAiStatus(); renderCards(); }
 
+/**
+ * Draw the map, or draw it again when activities were removed or restored.
+ */
+function drawMap() {
+  map?.destroy();
+  map = startMap(data.activities);
+  // The cards were drawn before the map existed, so colour the pins for the first time here.
+  map?.showVotes(state.votes[state.active]);
+}
+
 /** Everything the page needs once the family is signed in: the activities, the trip's votes, the map and the sync. */
 async function start() {
-  data = await loadData();
+  data = await loadTrip(projectId);
+  if (!isReady(data)) return;
   state = load(projectId);
   $('f-area').append(...[...new Set(data.activities.map(a => a.area))].map(a => el('option', { value: a }, a)));
   for (const id of ['f-area', 'f-type', 'f-todo']) $(id).addEventListener('change', renderCards);
   renderAll();
-  map = startMap(data.activities);
-  // The votes were drawn before the map existed, so colour the pins for the first time here.
-  map?.showVotes(state.votes[state.active]);
+  drawMap();
   // Keep syncing, and redraw if the other parent has changed anything.
   startSync(projectId, () => { state = load(projectId); renderAll(); }, showSync);
 }

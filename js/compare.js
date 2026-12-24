@@ -1,7 +1,7 @@
 /*
- * compare.js: the Compare page, where three opinions meet.
+ * compare.js: the Compare page, where all opinions meet.
  *
- * Shows every activity with the score of each parent, the AI's score and the average, best first.
+ * Shows every activity with the score of each voter, the AI's score and the average, best first.
  * The map uses the same colours as on the Choose page, but for the average. Nothing can be changed
  * here: votes are made on the Choose page and only read by this one.
  *
@@ -9,11 +9,12 @@
  * two pages cannot disagree about the numbers. The family still can.
  */
 import { averageLevel, combine } from './planner.js';
-import { PARENTS, blank, el, levelLabel, load, loadData, projectFromUrl } from './store.js';
+import { blank, el, levelLabel, load, projectFromUrl, votersOf } from './store.js';
+import { loadTrip } from './trip.js';
 import { aiOpinion, details, source } from './card.js';
 import { startMap } from './map.js';
 import { startSync } from './sync.js';
-import { readyFor } from './gate.js';
+import { isReady, readyFor } from './gate.js';
 
 const $ = id => document.getElementById(id);
 
@@ -42,14 +43,15 @@ function scoreBox(name, score, extra = '') {
 
 /** One activity: the usual description, then who thinks what. */
 function card(a) {
-  const missing = ['p1', 'p2'].filter(p => a.votes[p] === undefined).map(p => state.names[p]);
+  const voters = votersOf(state);
+  const missing = voters.filter(p => a.votes[p] === undefined).map(p => state.names[p]);
   if (a.votes.ai === undefined) missing.push('AI');
-  const against = PARENTS.filter(p => a.votes[p] === -2).map(p => state.names[p]);
+  const against = voters.filter(p => a.votes[p] === -2).map(p => state.names[p]);
   // The "a-" in front of the id is what the map listeners in js/map.js look for.
   return el('article', { className: 'card', id: `a-${a.id}` },
-    details(a),
+    details(a, data.project),
     el('ul', { className: 'scores', 'aria-label': `Scores for ${a.name}` },
-      PARENTS.map(p => scoreBox(state.names[p], a.votes[p])),
+      voters.map(p => scoreBox(state.names[p], a.votes[p])),
       scoreBox('AI', a.votes.ai),
       scoreBox('Average', a.score, 'average')),
     // An average of one or two opinions can still change a lot, so say when it is incomplete.
@@ -71,11 +73,14 @@ function renderCards() {
   $('cards').replaceChildren(...list.map(card));
 }
 
+/** Everyone's opinion of one activity, the AI first. Someone who has not voted counts as undefined. */
+const opinions = id => ({ ai: data.ai.scores[id]?.score, ...Object.fromEntries(votersOf(state).map(p => [p, state.votes[p][id]])) });
+
 /** Work out the averages from the saved votes, then draw everything that depends on them. */
 function render() {
-  scored = data.activities.map(a => combine(a, { ai: data.ai.scores[a.id]?.score, p1: state.votes.p1[a.id], p2: state.votes.p2[a.id] }));
+  scored = data.activities.map(a => combine(a, opinions(a.id)));
   const count = p => scored.filter(a => a.votes[p] !== undefined).length;
-  $('progress').textContent = PARENTS.map(p => `${state.names[p]}: ${count(p)} of ${scored.length} voted`).join(' · ');
+  $('progress').textContent = votersOf(state).map(p => `${state.names[p]}: ${count(p)} of ${scored.length} voted`).join(' · ');
   renderCards();
   colourPins();
 }
@@ -87,7 +92,8 @@ function colourPins() {
 
 /** Everything the page needs once the family is signed in. */
 async function start() {
-  data = await loadData();
+  data = await loadTrip(projectId);
+  if (!isReady(data)) return;
   state = load(projectId);
   $('f-area').append(...[...new Set(data.activities.map(a => a.area))].map(a => el('option', { value: a }, a)));
   for (const id of ['f-area', 'f-type']) $(id).addEventListener('change', renderCards);

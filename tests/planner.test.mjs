@@ -136,3 +136,23 @@ test('one option, or two that drive the same, are described without odd wording'
   const [, second] = describePlans([only, other], only);
   assert.deepEqual(second.facts, ['1 more activity', 'About the same driving', '1 more hotel move']);
 });
+
+test('any number of voters: each counts once, and each can veto', () => {
+  const all = { ai: -1, p1: 2, p2: 2, p3: 2, p4: 2, p5: 2 };
+  assert.equal(combine({}, all).score, 1.5);
+  assert.equal(isEligible(combine({}, { ...all, p5: -2 })), false);
+  assert.equal(combine({}, { ai: 1, p1: 2 }).score, 1.5);
+});
+
+test('short and long trips, and leaving from another airport', () => {
+  const rated = votes(5);
+  for (const nights of [2, 3, 5, 21]) {
+    const plans = bestPlans(rated, { ...places, nights }, t);
+    assert.ok(plans.length && plans[0].chosen.length, `${nights} nights`);
+    assert.equal(plans[0].nights.reduce((a, b) => a + b), nights);
+  }
+  // Marathon stands in for a second airport: the last hotel must be close to it, not to Miami.
+  const [best] = bestPlans(rated, { ...places, departureAirport: 'marathon' }, t);
+  assert.ok(t[best.route.at(-1)].marathon <= places.limits.airport);
+  assert.ok(t[places.airport][best.route[0]] <= places.limits.airport);
+});

@@ -5,16 +5,22 @@
  * Each function returns elements for the el() helper in js/store.js, which skips any `false` in them.
  */
 import { el, levelLabel, money } from './store.js';
+import { groupWord } from './project-form.js';
 
 const QUEUE = { low: 'Short queues', medium: 'Some queuing', high: 'Long queues' };
 const THRILL = { mild: 'Mildly adventurous', high: 'Intense' };
 const BASIS = { official: 'operator price', 'third-party': 'price from a guide', estimate: 'our estimate' };
 
-/** The top of a card: where it is, what it is, what it costs and what to watch out for. */
-export function details(a) {
+/**
+ * The top of a card: where it is, what it is, what it costs and what to watch out for.
+ *
+ * @param {object} a       The activity.
+ * @param {object} project The trip, for the number of people the cost covers.
+ */
+export function details(a, project) {
   const facts = [
     a.type === 'main' ? 'Main activity' : 'Light activity', `about ${a.hours}h`,
-    `${money(a.cost)} for five${a.cost ? ` (${BASIS[a.costBasis]})` : ''}`, QUEUE[a.queue], THRILL[a.thrill], a.book && 'Book ahead',
+    `${money(a.cost)} for ${groupWord(project.travellers)}${a.cost ? ` (${BASIS[a.costBasis] ?? BASIS.estimate})` : ''}`, QUEUE[a.queue], THRILL[a.thrill], a.book && 'Book ahead',
   ].filter(Boolean);
   return [
     el('p', { className: 'area' }, a.area),
@@ -31,7 +37,7 @@ export function details(a) {
  * What Sonnet thinks, and why.
  *
  * @param {{ score: number, reason: string, warning: string } | undefined} ai One entry of
- *   data/ai-scores.json, or undefined if the activity has not been scored yet.
+ *   the database (score, reason, warning), or undefined if the activity has not been scored yet.
  */
 export function aiOpinion(ai) {
   return el('div', { className: 'ai' },

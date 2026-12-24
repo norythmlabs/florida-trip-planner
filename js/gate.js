@@ -10,7 +10,7 @@
  * and Our trip stays on the same trip.
  */
 import { configured, isSignedIn, signIn, syncNow } from './sync.js';
-import { PARENTS, el, load } from './store.js';
+import { el, load, votersOf } from './store.js';
 
 /** Pages that take a trip. The projects page is the only one that does not, and it is not linked this way. */
 const TRIP_PAGES = /^(index|compare|plan)\.html$/;
@@ -27,8 +27,23 @@ function linkTrip(projectId) {
 }
 
 /** Replace the page's main part with one message, for the cases where the page cannot go on. */
-function showMessage(title, text) {
-  document.querySelector('main')?.replaceChildren(el('h1', {}, title), el('p', { className: 'lead' }, text));
+function showMessage(title, text, link = null) {
+  document.querySelector('main')?.replaceChildren(el('h1', {}, title), el('p', { className: 'lead' }, text, ' ', link));
+}
+
+/**
+ * Check that the research of a trip has finished, and put the trip's name in the top bar.
+ *
+ * @param {object} data From loadTrip().
+ * @returns {boolean} False if there is nothing to show yet. The page then holds an explanation instead.
+ */
+export function isReady({ project, places }) {
+  document.querySelector('.top strong').textContent = project.name;
+  if (project.status === 'ready' && places) return true;
+  showMessage(project.status === 'failed' ? 'The research did not finish' : 'Still looking for activities',
+    project.status === 'failed' ? 'The list of trips shows what went wrong, and lets you try again.' : 'This page fills in when the research is ready.',
+    el('a', { href: 'projects.html' }, 'See the progress'));
+  return false;
 }
 
 /**
@@ -44,7 +59,7 @@ function showSignIn(projectId) {
 
   // If this device has votes for the trip, signing in may replace them with the family's. Ask first.
   const local = projectId ? load(projectId) : null;
-  const hasLocalVotes = local && PARENTS.some(p => Object.keys(local.votes[p]).length > 0);
+  const hasLocalVotes = local && votersOf(local).some(p => Object.keys(local.votes[p]).length > 0);
 
   const form = el('form', {
     className: 'row',

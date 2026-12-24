@@ -33,7 +33,10 @@ jobs:
       - name: Collect the site files
         run: |
           mkdir _site
-          cp -r index.html compare.html plan.html projects.html css js data _site/
+          cp -r index.html compare.html plan.html projects.html new.html css js _site/
+          # The site needs only the airport list. The rest of data/ is the source of the Florida trip.
+          mkdir _site/data
+          cp data/airports.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deployment

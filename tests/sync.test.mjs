@@ -108,11 +108,20 @@ test('odd data from the database is cleaned before it reaches the page', () => {
     p2: 'nonsense',
   };
   const p = plan(device(), online(device()), junk);
-  assert.equal(p.next.names.p1, 'Parent 1', 'a blank name falls back to the default');
+  assert.equal(p.next.names.p1, 'Voter 1', 'a blank name falls back to the default');
   assert.equal(p.next.names.p2, 'Moon');
   assert.deepEqual(p.next.votes.p1, { anhinga: 1 }, 'votes outside -2..2 and non-numbers are dropped');
   assert.deepEqual(p.next.votes.p2, {}, 'a votes part that is not an object is dropped');
   assert.equal(p.next.criteria, null, 'broken criteria are ignored');
   assert.equal(p.next.threshold, 90, 'an out-of-range threshold falls back to the default');
   assert.equal(p.next.startDate, '', 'a bad date is dropped');
+});
+
+test('a trip with four voters syncs four votes parts', () => {
+  const voters = ['Ana', 'Ben', 'Cleo', 'Dan'].map((name, i) => ({ id: `p${i + 1}`, name }));
+  const remote = { settings: { ...online(device()).settings, voters }, p3: { reef: 2 } };
+  const { next } = plan(blank(), null, remote);
+  assert.deepEqual(Object.keys(next.votes), ['p1', 'p2', 'p3', 'p4']);
+  assert.equal(next.names.p4, 'Dan');
+  assert.deepEqual(next.votes.p3, { reef: 2 });
 });

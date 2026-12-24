@@ -1,0 +1,7 @@
+# Settings for the Supabase command line. Only the function is managed this way.
+project_id = "florida-trip-planner"
+
+[functions.research]
+# The function checks the sign-in itself (index.ts), including which email is allowed. The built-in
+# check must be off, because the function also calls itself to continue with the next step.
+verify_jwt = false

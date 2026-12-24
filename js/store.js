@@ -5,7 +5,12 @@
 // key used to be a single one for the whole site. The Florida trip still reads that old copy the
 // first time it is opened on a device, so nobody's votes are lost in the move.
 
-export const PARENTS = ['p1', 'p2'];
+import { cleanCriteria } from './project-form.js';
+
+/** The ids a voter can have, in order. A trip uses the first one to six of them. */
+export const VOTER_IDS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+/** The voters of one trip: the ids that have a name. */
+export const votersOf = state => VOTER_IDS.filter(p => p in state.names);
 export const LEVELS = [
   { value: -2, label: 'No way' },
   { value: -1, label: 'Rather not' },
@@ -25,45 +30,39 @@ const LEGACY_KEY = 'florida-planner-v1';
 /** The key for one trip's copy. Renaming the prefix would abandon everyone's saved votes on this device. */
 const keyFor = projectId => `${LEGACY_KEY}:${projectId}`;
 
+/** An empty trip. Two voters is only a starting point: the database says who really votes. */
 export const blank = () => ({
   project: null,  // which trip this state belongs to; set by load()
-  names: { p1: 'Parent 1', p2: 'Parent 2' },
+  names: { p1: 'Voter 1', p2: 'Voter 2' },
   active: 'p1',
   votes: { p1: {}, p2: {} },
   criteria: null, // null means the defaults in data/criteria.json
   threshold: 90,
   startDate: '',
-  repo: '',
   unsaved: 0, // votes since the last backup
 });
 
 const isObject = x => x !== null && typeof x === 'object' && !Array.isArray(x);
-const isWeight = w => Number.isInteger(w) && w >= 0 && w <= 5;
-
-function cleanCriteria(c) {
-  if (!isObject(c) || !isObject(c.weights) || !Object.values(c.weights).every(isWeight)) return null;
-  if (!['low', 'medium', 'high'].includes(c.maxQueue) || !['none', 'mild', 'high'].includes(c.maxThrill)) return null;
-  const custom = (Array.isArray(c.custom) ? c.custom : [])
-    .filter(x => typeof x?.label === 'string' && x.label.trim() && isWeight(x.weight))
-    .slice(0, 10).map(x => ({ label: x.label.trim().slice(0, 60), weight: x.weight }));
-  return { weights: { ...c.weights }, custom, maxQueue: c.maxQueue, maxThrill: c.maxThrill };
-}
 
 /** Keep only values the app understands, whatever the file or storage contains. */
 export function clean(raw) {
   const s = blank();
   if (!isObject(raw)) return s;
-  for (const p of PARENTS) {
-    if (typeof raw.names?.[p] === 'string' && raw.names[p].trim()) s.names[p] = raw.names[p].trim().slice(0, 30);
+  // Whoever is named in the data votes. A name that is empty or odd is replaced, but still counts.
+  const voters = VOTER_IDS.filter(p => isObject(raw.names) && p in raw.names);
+  if (voters.length) { s.names = {}; s.votes = {}; }
+  for (const p of voters.length ? voters : votersOf(s)) {
+    const name = typeof raw.names?.[p] === 'string' ? raw.names[p].trim().slice(0, 30) : '';
+    s.names[p] = name || `Voter ${p.slice(1)}`;
+    s.votes[p] = {};
     if (isObject(raw.votes?.[p])) {
       for (const [id, v] of Object.entries(raw.votes[p])) if (LEVELS.some(l => l.value === v)) s.votes[p][id] = v;
     }
   }
-  if (PARENTS.includes(raw.active)) s.active = raw.active;
+  s.active = raw.active in s.names ? raw.active : votersOf(s)[0];
   s.criteria = cleanCriteria(raw.criteria);
   if (Number.isInteger(raw.threshold) && raw.threshold >= 50 && raw.threshold <= 100) s.threshold = raw.threshold;
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw.startDate)) s.startDate = raw.startDate;
-  if (/^[\w.-]+\/[\w.-]+$/.test(raw.repo)) s.repo = raw.repo;
   if (Number.isInteger(raw.unsaved) && raw.unsaved > 0) s.unsaved = raw.unsaved;
   return s;
 }
@@ -108,7 +107,7 @@ export function save(state, { fromRemote = false } = {}) {
 
 export function parseBackup(text) {
   const raw = JSON.parse(text);
-  if (!isObject(raw) || !isObject(raw.votes)) throw new Error('This is not a Florida planner backup.');
+  if (!isObject(raw) || !isObject(raw.votes)) throw new Error('This is not a trip planner backup.');
   return { ...clean(raw), unsaved: 0 };
 }
 
@@ -121,28 +120,11 @@ export function downloadBackup(state) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Work out owner/repository from a github.io address, else use the one typed in. */
-export function repoFor(state, place = location) {
-  const owner = /^([\w-]+)\.github\.io$/i.exec(place.hostname)?.[1];
-  if (!owner) return state.repo;
-  const first = place.pathname.split('/').filter(Boolean)[0];
-  return `${owner}/${first && !first.endsWith('.html') ? first : `${owner}.github.io`}`;
-}
-
+/** True if two sets of criteria mean the same. The database returns keys in its own order, hence the sort. */
 export const sameCriteria = (a, b) => {
   const flat = c => c && JSON.stringify([Object.entries(c.weights).sort(), c.custom.map(x => [x.label, x.weight]), c.maxQueue, c.maxThrill]);
   return flat(a) === flat(b);
 };
-
-export async function loadData() {
-  const get = async name => {
-    const r = await fetch(`data/${name}.json`, { cache: 'no-cache' });
-    if (!r.ok) throw new Error(`Could not load ${name}.`);
-    return r.json();
-  };
-  const [activities, places, criteria, ai] = await Promise.all(['activities', 'places', 'criteria', 'ai-scores'].map(get));
-  return { activities, places, criteria, ai };
-}
 
 /**
  * The trip named in the address, as in plan.html?project=<id>, or null.

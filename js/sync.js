@@ -5,20 +5,15 @@
  * "projects" (the trip's name, its voters and its settings: criteria, threshold, start date) and
  * "votes" (one row per voter and activity). Each trip is synced as three parts: "settings", and
  * one votes part per voter. A device uploads only the parts it has changed since its last sync,
- * and downloads the rest, so two parents voting on two computers cannot overwrite each other.
+ * and downloads the rest, so two people voting on two computers cannot overwrite each other.
  *
  * Every page that shows a trip is signed in first (js/gate.js). js/store.js calls back into this
  * file whenever a trip is saved, and each page calls startSync() once. Nothing here runs unless
  * js/config.js is filled in and the family has signed in.
  */
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { PARENTS, clean, load, onLocalSave, save } from './store.js';
+import { VOTER_IDS, clean, load, onLocalSave, save, votersOf } from './store.js';
 
-/**
- * The parts of a trip that are synced. "settings" is the projects row; each voter is one part
- * made of that voter's votes. Adding a voter (a later phase) means adding a name here.
- */
-const PARTS = ['settings', ...PARENTS];
 /**
  * Only the refresh token is kept on the device. It cannot be used after sign-out, or once Supabase
  * revokes it. One login serves the whole family, so there is one key for all trips.
@@ -28,7 +23,7 @@ const SESSION = 'florida-planner-session';
 const SYNCED = 'florida-planner-synced:';
 /** How long to wait after a vote before uploading it, so that quick clicks go up together. */
 const QUIET_MS = 800;
-/** How often to check for the other parent's votes while the page is open. */
+/** How often to check for the others' votes while the page is open. */
 const EVERY_MS = 60_000;
 /**
  * Activity ids are plain words with dashes, such as "zoo-miami". Anything else is refused before it
@@ -38,7 +33,7 @@ const SAFE_ID = /^[\w-]+$/;
 
 /** The access token, in memory only. Lost on reload, which is fine: a refresh token gets a new one. */
 let access = null;
-let busy = false;     // a sync is running
+let running = null;   // the sync in progress, as a promise, or null
 let again = false;    // a change came in while one was running, so run another afterwards
 let timer = null;
 let current = null;   // the trip the page is showing, set by startSync()
@@ -75,7 +70,7 @@ function writeBase(projectId, base) {
  *
  * @throws {Error} With `status` set. A message from the server is in `detail`, and never shown to the user as is.
  */
-async function call(path, { method = 'GET', body, headers = {}, signedIn = true } = {}) {
+export async function call(path, { method = 'GET', body, headers = {}, signedIn = true } = {}) {
   const send = async () => fetch(`${SUPABASE_URL}${path}`, {
     method,
     headers: {
@@ -93,7 +88,7 @@ async function call(path, { method = 'GET', body, headers = {}, signedIn = true 
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    throw Object.assign(new Error(`Supabase answered ${response.status}`), { status: response.status, detail: detail.slice(0, 200) });
+    throw Object.assign(new Error(`Supabase answered ${response.status}`), { status: response.status, detail: detail.slice(0, 4000) });
   }
   // Some answers, such as an upload, have no body at all. Parsing an empty text would fail.
   const text = await response.text();
@@ -163,22 +158,24 @@ export function signOut() {
  * The parts of a state, in the shape they are stored online. Pure.
  *
  * @param {object} s A state from store.js.
- * @returns {{ settings: object, p1: object, p2: object }} Each voter's part is that voter's votes.
+ * @returns {object} "settings", and one part per voter (p1 to p6) holding that voter's votes.
  */
 export function rowsOf(s) {
   return {
     settings: {
-      voters: PARENTS.map(p => ({ id: p, name: s.names[p] })),
+      voters: votersOf(s).map(p => ({ id: p, name: s.names[p] })),
       criteria: s.criteria,
       threshold: s.threshold,
       startDate: s.startDate,
     },
-    p1: s.votes.p1,
-    p2: s.votes.p2,
+    ...Object.fromEntries(votersOf(s).map(p => [p, s.votes[p]])),
   };
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** The same value with its keys sorted, all the way down. The database does not keep their order. */
+const sorted = x => (Array.isArray(x) ? x.map(sorted)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, sorted(x[k])])) : x);
+const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 /**
  * Decide what each part should do. Pure: no network, no storage, so the rules can be tested alone.
@@ -202,7 +199,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function plan(state, base, remote) {
   const mine = rowsOf(state);
   const push = [], take = [];
-  for (const key of PARTS) {
+  // The database decides who votes. Without a settings row there, this device's own voters count.
+  const listed = (remote.settings?.voters ?? []).map(v => v?.id).filter(id => VOTER_IDS.includes(id));
+  const voters = listed.length ? VOTER_IDS.filter(id => listed.includes(id)) : votersOf(state);
+  for (const key of ['settings', ...voters]) {
     const there = remote[key];
     // Nothing online counts as "nothing to take": the settings row is absent, or a voter has no votes.
     const online = key === 'settings' ? there !== undefined : there !== undefined && Object.keys(there).length > 0;
@@ -210,7 +210,7 @@ export function plan(state, base, remote) {
       (online ? take : push).push(key);
     } else if (key === 'settings' && there === undefined) {
       push.push(key);
-    } else if (!same(mine[key], base[key])) {
+    } else if (mine[key] !== undefined && !same(mine[key], base[key])) {
       push.push(key);
     } else {
       take.push(key);
@@ -219,13 +219,13 @@ export function plan(state, base, remote) {
   // A copy of the state in the shape clean() expects. Parts we take overwrite the matching fields.
   const raw = {
     ...state,
-    names: { ...state.names },
+    names: Object.fromEntries(voters.map(id => [id, state.names[id]])),
     votes: { ...state.votes },
   };
   for (const key of take) {
     if (key === 'settings') {
       const r = remote.settings;
-      for (const v of r.voters ?? []) if (PARENTS.includes(v?.id)) raw.names[v.id] = v.name;
+      for (const v of r.voters ?? []) if (voters.includes(v?.id)) raw.names[v.id] = v.name;
       Object.assign(raw, { criteria: r.criteria, threshold: r.threshold, startDate: r.startDate });
     } else {
       raw.votes[key] = remote[key] ?? {};
@@ -249,7 +249,7 @@ async function download(projectId) {
     settings: { voters: row.voters, criteria: row.criteria, threshold: row.threshold, startDate: row.start_date ?? '' },
   };
   for (const r of votes) {
-    if (PARENTS.includes(r.voter)) (remote[r.voter] ??= {})[r.activity_id] = r.level;
+    if (VOTER_IDS.includes(r.voter)) (remote[r.voter] ??= {})[r.activity_id] = r.level;
   }
   return remote;
 }
@@ -289,16 +289,6 @@ async function pushVotes(projectId, voter, mine, theirs = {}, base = {}) {
   }
 }
 
-/** The trips open to the family, oldest first. Each trip also lists its voters. */
-export async function listProjects() {
-  return call('/rest/v1/projects?select=id,name,destination,trip_type,start_date,end_date,voters&order=created_at.asc');
-}
-
-/** Every vote in every trip, as { project_id, voter }. The projects page counts them. */
-export async function listVotes() {
-  return call('/rest/v1/votes?select=project_id,voter');
-}
-
 /**
  * One full sync of a trip: upload what changed here, bring in what changed elsewhere.
  *
@@ -316,8 +306,8 @@ async function runOnce(projectId) {
 
   for (const key of p.push) {
     if (key === 'settings') await pushSettings(projectId, mine.settings);
-    else await pushVotes(projectId, key, mine[key], remote[key], base?.[key]);
-    written[key] = mine[key];
+    else await pushVotes(projectId, key, mine[key] ?? {}, remote[key], base?.[key]);
+    written[key] = mine[key] ?? {};
   }
   // Changed while we were talking to the database: keep what we have uploaded, then go round again.
   if (!same(rowsOf(load(projectId)), mine)) {
@@ -336,15 +326,22 @@ async function runOnce(projectId) {
 }
 
 /**
- * Sync a trip now, if signed in. A second call during a sync is queued, not run alongside it.
+ * Sync a trip now, if signed in. A second call during a sync is queued, not run alongside it. Both
+ * calls finish only when everything is synced: "Refresh AI scores" relies on that, because the server
+ * reads the criteria from the database.
  * Never throws: problems go to the status message instead.
  *
  * @param {string} [projectId] The trip to sync. Defaults to the one startSync() was given.
  */
 export async function syncNow(projectId = current) {
   if (!configured() || !isSignedIn() || !projectId) return;
-  if (busy) { again = true; return; }
-  busy = true;
+  if (running) again = true;
+  else running = syncLoop(projectId).finally(() => { running = null; });
+  await running;
+}
+
+/** Sync until nothing is waiting any more. Only syncNow() may call this. */
+async function syncLoop(projectId) {
   try {
     do {
       again = false;
@@ -356,8 +353,6 @@ export async function syncNow(projectId = current) {
     if (error.signedOut) onStatus('Sign-in has expired. Sign in again to keep sharing votes.', true);
     else if (error.missing) onStatus('This trip is not in the database.', true);
     else onStatus('Could not reach the family database. The votes are saved on this device and will sync later.', true);
-  } finally {
-    busy = false;
   }
 }
 

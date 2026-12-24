@@ -13,11 +13,21 @@ export function driveTimes(edges) {
   return t;
 }
 
-/** Combine three opinions with equal weight. Only a parent can veto. */
-export function combine(activity, { ai, p1, p2 }) {
-  const votes = [ai, p1, p2].filter(v => Number.isInteger(v));
-  const score = votes.length ? votes.reduce((a, b) => a + b, 0) / votes.length : null;
-  return { ...activity, votes: { ai, p1, p2 }, score, vetoed: p1 === VETO || p2 === VETO, complete: votes.length === 3 };
+/**
+ * Combine all opinions with equal weight. Any person can veto; the AI cannot, however smug it gets.
+ *
+ * @param {object} activity
+ * @param {Object<string, number|undefined>} votes One entry per opinion: "ai", then each voter's id.
+ *   Someone who has not voted must still have an entry (undefined), or the average looks complete.
+ */
+export function combine(activity, votes) {
+  const cast = Object.values(votes).filter(v => Number.isInteger(v));
+  const score = cast.length ? cast.reduce((a, b) => a + b, 0) / cast.length : null;
+  return {
+    ...activity, votes, score,
+    vetoed: Object.entries(votes).some(([who, v]) => who !== 'ai' && v === VETO),
+    complete: cast.length > 0 && cast.length === Object.keys(votes).length,
+  };
 }
 
 /**
@@ -42,13 +52,16 @@ export function nightSplits(total, parts, min) {
   return out;
 }
 
+/** The airport to leave from. Older data has only one airport, used both ways. */
+const leaveFrom = places => places.departureAirport ?? places.airport;
+
 /** Ordered hotel routes that respect the airport and transfer limits. */
 export function routes(places, t) {
   const { limits, airport } = places;
   const bases = Object.keys(places.bases);
   const out = [];
   const extend = route => {
-    if (t[route.at(-1)][airport] <= limits.airport) out.push(route);
+    if (t[route.at(-1)][leaveFrom(places)] <= limits.airport) out.push(route);
     if (route.length === limits.maxBases) return;
     for (const b of bases) if (!route.includes(b) && t[route.at(-1)][b] <= limits.transfer) extend([...route, b]);
   };
@@ -83,7 +96,7 @@ export function buildPlan(route, nights, eligible, places, t) {
     if (i > 0) days.push({ kind: 'move', from: route[i - 1], base, items: [] });
     for (let n = 1; n < nights[i]; n++) days.push({ kind: 'full', base, items: [] });
   });
-  days.push({ kind: 'departure', base: route.at(-1), items: [], drive: t[route.at(-1)][places.airport] });
+  days.push({ kind: 'departure', base: route.at(-1), items: [], drive: t[route.at(-1)][leaveFrom(places)] });
 
   const loop = (base, ...stops) => {
     let at = base, sum = 0;
@@ -94,15 +107,17 @@ export function buildPlan(route, nights, eligible, places, t) {
   const mains = eligible.filter(a => a.type === 'main');
   const lights = eligible.filter(a => a.type === 'light');
 
-  // One full day is always kept free, hence the maximum of full.length - 1.
-  match(mains, full, (a, d) => loop(d.base, a.place) <= dayTrip, full.length - 1)
+  // One full day is kept free, except on short trips: resting on the only full day of a weekend
+  // would be a very relaxing way to see nothing.
+  const free = full.length >= 4 ? 1 : 0;
+  match(mains, full, (a, d) => loop(d.base, a.place) <= dayTrip, full.length - free)
     .forEach((a, i) => { if (a) full[i].items.push(a); });
 
   // The rest day is an empty day at the hotel with the most empty days.
   const empty = full.filter(d => !d.items.length);
   const emptyAt = b => empty.filter(d => d.base === b).length;
   const rest = [...empty].sort((a, b) => emptyAt(b.base) - emptyAt(a.base))[0];
-  if (rest) rest.kind = 'rest';
+  if (rest && free) rest.kind = 'rest';
 
   const open = days.filter(d => d.kind === 'move' || (d.kind === 'full' && !d.items[0]?.fullDay));
   const lightFits = (a, d) => d.kind === 'move'
@@ -131,16 +146,61 @@ export function buildPlan(route, nights, eligible, places, t) {
 
 const better = (a, b) => !b || a.value > b.value + 1e-9 || (Math.abs(a.value - b.value) <= 1e-9 && a.drive < b.drive);
 
-/** Best plan for each number of hotels. */
+/**
+ * How many outlines bestPlans() may build when it tries everything. Florida's 11 nights need fewer.
+ * Three weeks would need hundreds of thousands, and the page would freeze until the holiday is over.
+ */
+const TRY_ALL = 13_000;
+/** For long trips: how many of the most promising routes, per number of hotels, get their nights tuned. */
+const TUNE = 12;
+
+/** The nights shared as evenly as possible, longer stays first. Null if a hotel would get less than `min`. */
+function evenSplit(total, parts, min) {
+  const base = Math.floor(total / parts), extra = total % parts;
+  return base < min ? null : Array.from({ length: parts }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+/**
+ * Best plan for each number of hotels.
+ *
+ * Short trips: every route with every way to share the nights, so the result really is the best.
+ * Long trips: every route once with even stays, then the most promising ones are improved by moving
+ * one night at a time from one hotel to another. Very good rather than provably perfect.
+ */
 export function bestPlans(scored, places) {
   const t = driveTimes(places.edges);
   const eligible = scored.filter(isEligible).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   if (!eligible.length) return [];
+  const { minNights } = places.limits;
   const best = {};
-  for (const route of routes(places, t)) {
-    for (const nights of nightSplits(places.nights, route.length, places.limits.minNights)) {
-      const plan = buildPlan(route, nights, eligible, places, t);
+  const all = routes(places, t);
+  const splits = {};
+  for (const r of all) splits[r.length] ??= nightSplits(places.nights, r.length, minNights);
+  const build = (route, nights) => buildPlan(route, nights, eligible, places, t);
+
+  if (all.reduce((n, r) => n + splits[r.length].length, 0) <= TRY_ALL) {
+    for (const route of all) for (const nights of splits[route.length]) {
+      const plan = build(route, nights);
       if (better(plan, best[route.length])) best[route.length] = plan;
+    }
+    return Object.values(best);
+  }
+
+  for (const hotels of Object.keys(splits).map(Number)) {
+    const even = evenSplit(places.nights, hotels, minNights);
+    if (!even) continue;
+    const first = all.filter(r => r.length === hotels).map(r => build(r, even)).sort((a, b) => (better(a, b) ? -1 : 1));
+    for (let plan of first.slice(0, TUNE)) {
+      for (let improved = true; improved;) {
+        improved = false;
+        const { route, nights } = plan;
+        for (let from = 0; from < hotels; from++) for (let to = 0; to < hotels; to++) {
+          if (from === to || nights[from] <= minNights) continue;
+          const next = build(route, nights.map((n, i) => n - (i === from) + (i === to)));
+          if (better(next, plan)) { plan = next; improved = true; }
+        }
+      }
+      if (better(plan, best[hotels])) best[hotels] = plan;
     }
   }
   return Object.values(best);

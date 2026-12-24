@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!--
+    new.html: the form that creates a project.
+
+    js/new.js builds the fields and checks the answers with the rules in js/project-form.js. The
+    server function checks them again, creates the project and starts the research. Leaflet draws the
+    map for choosing the region.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>New project · Trip planner</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="js/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/new.js"></script>
+</head>
+<body>
+  <header class="top">
+    <strong>Trip planner</strong>
+    <nav><a href="projects.html">All trips</a></nav>
+  </header>
+  <main>
+    <h1>New project</h1>
+    <p class="lead">Tell us about the trip. Claude then looks for places to stay and things to do, which takes several minutes.</p>
+    <!-- "novalidate": js/new.js shows its own messages, next to each field. -->
+    <form id="form" class="form" novalidate></form>
+    <div id="notice" role="alert"></div>
+  </main>
+  <noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

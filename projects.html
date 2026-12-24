@@ -15,8 +15,7 @@
 
     How it works:
       js/projects.js fills in the boxes below after the family has signed in (js/gate.js).
-      Creating a new trip comes in a later phase; for now the list shows the trips the database
-      already holds.
+      "New project" opens new.html. A new trip shows the progress of its research here.
 
     Who else is involved:
       js/projects.js  builds the list
@@ -26,14 +25,14 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Trips · Florida planner</title>
+  <title>Trips · Trip planner</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/projects.js"></script>
 </head>
 <body>
   <header class="top">
-    <strong>Florida planner</strong>
+    <strong>Trip planner</strong>
     <nav><a href="projects.html" aria-current="page">All trips</a></nav>
   </header>
 
@@ -43,6 +42,8 @@
 
     <!-- Messages from the app. Empty until needed. -->
     <div id="notice" role="status"></div>
+
+    <p><a class="button primary" href="new.html">New project</a></p>
 
     <!-- js/projects.js adds one card per trip here. -->
     <div id="projects" class="cards"></div>

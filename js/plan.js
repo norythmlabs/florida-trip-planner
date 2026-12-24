@@ -1,7 +1,9 @@
 import { bestPlans, combine, describePlans, isEligible, recommend } from './planner.js';
-import { blank, el, levelLabel, load, loadData, minutes, money, projectFromUrl, sameCriteria, save } from './store.js';
+import { FLORIDA, blank, el, levelLabel, load, minutes, money, projectFromUrl, sameCriteria, save, votersOf } from './store.js';
+import { groupSize, groupWord } from './project-form.js';
+import { loadTrip } from './trip.js';
 import { startSync } from './sync.js';
-import { readyFor } from './gate.js';
+import { isReady, readyFor } from './gate.js';
 
 const $ = id => document.getElementById(id);
 /** The trip this page plans, from ?project=<id>. Without one, the projects page takes over. */
@@ -20,9 +22,20 @@ function dayTitle(i) {
   return new Date(Date.UTC(y, m - 1, d + i)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
+const airport = way => data.project.airports[way];
+/** The terminal in brackets, if somebody filled it in. */
+const terminal = way => { const t = data.project.terminals?.[way]; return t ? ` (${t})` : ''; };
+
+/** What to book in each area. A room for two needs no word like "suite", however romantic the trip. */
+function roomTip() {
+  const t = data.project.travellers;
+  if (t.children.length) return `Look for a family room or suite for ${groupWord(t)} in each area.`;
+  return groupSize(t) <= 2 ? `Look for a room for ${groupWord(t)} in each area.` : `Look for rooms for ${groupWord(t)} in each area.`;
+}
+
 const KINDS = {
-  arrival: d => `Land in Miami, drive to the ${baseName(d.base)} hotel`,
-  departure: d => `Leave the ${baseName(d.base)} hotel for Miami airport`,
+  arrival: d => `Land in ${airport('arrival').city}${terminal('arrival')}, drive to the ${baseName(d.base)} hotel`,
+  departure: d => `Leave the ${baseName(d.base)} hotel for ${airport('departure').city} airport${terminal('departure')}`,
   move: d => `Move from ${baseName(d.from)} to ${baseName(d.base)}`,
   rest: d => `Rest day in ${baseName(d.base)}`,
   full: d => (d.items.length ? `From ${baseName(d.base)}` : `Free day in ${baseName(d.base)}`),
@@ -32,10 +45,10 @@ function votesTable(list, caption) {
   const cell = v => el('td', { className: v === undefined ? 'none' : `t${v}` }, v === undefined ? 'None' : levelLabel(v));
   return el('div', { className: 'scroll' }, el('table', { className: 'votes-table' },
     el('caption', {}, caption),
-    el('thead', {}, el('tr', {}, ['Activity', state.names.p1, state.names.p2, 'Sonnet', 'Average'].map(h => el('th', { scope: 'col' }, h)))),
+    el('thead', {}, el('tr', {}, ['Activity', ...votersOf(state).map(p => state.names[p]), 'Sonnet', 'Average'].map(h => el('th', { scope: 'col' }, h)))),
     el('tbody', {}, list.map(a => el('tr', {},
       el('th', { scope: 'row' }, a.name, el('small', {}, ` ${a.area}, ${money(a.cost)}`)),
-      cell(a.votes.p1), cell(a.votes.p2), cell(a.votes.ai),
+      votersOf(state).map(p => cell(a.votes[p])), cell(a.votes.ai),
       el('td', {}, a.score === null ? '' : signed(a.score), !a.complete && el('small', {}, ' partial')))))));
 }
 
@@ -82,7 +95,7 @@ function render() {
     el('section', {},
       el('h2', { id: 'trip-title', tabIndex: -1 }, plan === pick ? `Recommended: ${plural(plan.route.length, 'hotel')}` : `Alternative: ${plural(plan.route.length, 'hotel')}`),
       el('ol', { className: 'route' }, plan.route.map((b, i) => el('li', {}, el('strong', {}, baseName(b)), el('span', {}, plural(plan.nights[i], 'night'))))),
-      el('p', {}, `${plural(plan.chosen.length, 'activity').replace('activitys', 'activities')}, ${minutes(plan.drive)} of driving in total, about $${cost.toLocaleString('en-US')} for activities. Look for a family room or suite for five in each area.`),
+      el('p', {}, `${plural(plan.chosen.length, 'activity').replace('activitys', 'activities')}, ${minutes(plan.drive)} of driving in total, about $${cost.toLocaleString('en-US')} for activities. ${roomTip()}`),
       everglades && el('p', { className: 'note' }, 'Everglades entry is not in that total: $35 per car, plus $100 for each person aged 16+ living outside the US. A $250 annual pass for non-residents covers both.')),
 
     el('section', {},
@@ -92,7 +105,8 @@ function render() {
 
     el('section', {},
       el('h2', {}, 'Day by day'),
-      el('label', {}, 'Arrival date ', el('input', { type: 'date', value: state.startDate, onchange: e => { state.startDate = e.target.value; save(state); render(); } })),
+      // Other trips have their dates from the start, because the research depends on the season.
+      projectId === FLORIDA && el('label', {}, 'Arrival date ', el('input', { type: 'date', value: state.startDate, onchange: e => { state.startDate = e.target.value; save(state); render(); } })),
       el('ol', { className: 'days' }, plan.days.map((d, i) => el('li', { className: d.kind },
         el('span', { className: 'date' }, dayTitle(i)),
         el('div', {}, el('strong', {}, KINDS[d.kind](d)),
@@ -109,20 +123,25 @@ function render() {
 
 /** Work the trip out once the family is signed in. */
 async function start() {
-  data = await loadData();
+  data = await loadTrip(projectId);
+  if (!isReady(data)) return;
   state = load(projectId);
   // This page is worked out once, so the simplest way to show newer votes is to load the page again.
   // startSync() only calls this when the family's votes have really changed.
   startSync(projectId, () => location.reload());
-  scored = data.activities.map(a => combine(a, { ai: data.ai.scores[a.id]?.score, p1: state.votes.p1[a.id], p2: state.votes.p2[a.id] }));
+  scored = data.activities.map(a => combine(a, {
+    ai: data.ai.scores[a.id]?.score, ...Object.fromEntries(votersOf(state).map(p => [p, state.votes[p][a.id]])),
+  }));
   const count = p => Object.keys(state.votes[p]).filter(id => data.activities.some(a => a.id === id)).length;
   const notes = [];
-  for (const p of ['p1', 'p2']) if (count(p) < data.activities.length) notes.push(`${state.names[p]} has voted on ${count(p)} of ${data.activities.length}.`);
+  for (const p of votersOf(state)) if (count(p) < data.activities.length) notes.push(`${state.names[p]} has voted on ${count(p)} of ${data.activities.length}.`);
   if (!data.ai.criteria) notes.push('Sonnet has not scored the activities yet.');
   else if (!sameCriteria(data.ai.criteria, state.criteria ?? data.criteria)) notes.push('Sonnet\'s scores use older criteria.');
   if (notes.length) $('notice').replaceChildren(el('p', { className: 'note' }, `${notes.join(' ')} The plan uses the votes available so far.`));
   plans = bestPlans(scored, data.places);
   if (plans.length) render();
+  // Liked activities but no route at all: rare, and only when the driving limits rule out every hotel.
+  else if (scored.some(isEligible)) $('plan').replaceChildren(el('p', {}, 'No route fits this trip: the hotel areas are too far from the airports, or the trip is too short.'));
   else $('plan').replaceChildren(el('p', {}, 'No activity has a positive score yet. ', el('a', { href: `index.html?project=${encodeURIComponent(projectId)}` }, 'Vote on a few first.')));
 }
 

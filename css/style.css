@@ -112,9 +112,9 @@ main.wide { max-width: 1500px; }
 @media (prefers-reduced-motion: reduce) { .pin span { transition: none; } }
 
 /* ===== Everyone's scores on the Compare page =====
-   Four boxes in a row: two parents, the AI and the average. The coloured bar matches the pins, but the
+   One box per voter, then the AI and the average. The coloured bar matches the pins, but the
    text stays dark, because white on orange is about as readable as a map in a rainstorm. */
-.scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: .7rem 0; padding: 0; list-style: none; text-align: center; }
+.scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 4px; margin: .7rem 0; padding: 0; list-style: none; text-align: center; }
 .scores li { display: flex; flex-direction: column; padding: .35rem .2rem; border: 1px solid var(--line); border-top: 5px solid var(--line); border-radius: 6px; line-height: 1.25; }
 .scores .yes { border-top-color: var(--yes); }
 .scores .maybe { border-top-color: var(--maybe); }
@@ -162,3 +162,28 @@ th small { font-weight: 400; display: block; }
   .days > li { grid-template-columns: 1fr auto; }
   .days > li > div { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* ===== Creating a project (new.html) and the list of trips ===== */
+.button { display: inline-block; padding: .55rem 1rem; border: 1px solid var(--sea); border-radius: 6px; text-decoration: none; }
+.button.primary { background: var(--sea); color: #fff; }
+input[type=number], input[type=email], input[type=password] { min-height: 44px; border: 1px solid #8aa5a6; border-radius: 6px; background: #fff; padding: .4rem .75rem; }
+input[type=number] { width: 6rem; }
+.form { max-width: 760px; }
+.form fieldset { margin: 1rem 0; padding: .4rem 1rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.form legend { padding: 0 .4rem; font-weight: 700; }
+.field { margin: .7rem 0; }
+.field > label { display: block; font-weight: 600; }
+.field input[type=text] { width: 100%; max-width: 420px; }
+/* The message under a field. The red edge is only a helper: the text says what is wrong. */
+.error { margin: .3rem 0 0; color: #a02a14; font-weight: 600; }
+.field.wrong { border-left: 4px solid var(--coral); padding-left: .7rem; }
+.matches { display: grid; gap: 4px; max-width: 520px; margin: .5rem 0; padding: 0; list-style: none; }
+.matches button { width: 100%; text-align: left; }
+.chosen { font-weight: 600; }
+#region { height: 320px; margin: .6rem 0; border: 1px solid var(--line); border-radius: 8px; z-index: 0; isolation: isolate; font: inherit; }
+.choices { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+.choices label { display: flex; align-items: center; gap: .4rem; min-height: 44px; }
+.steps { margin: .5rem 0; padding: 0; list-style: none; }
+.steps .now { font-weight: 700; color: var(--sea); }
+.steps .later { color: var(--muted); }
+.remove { display: block; margin-top: .4rem; }

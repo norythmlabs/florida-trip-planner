@@ -14,9 +14,8 @@
       family adjust what matters to them before asking the AI for its scores.
 
     How it works:
-      This file is mostly empty boxes with ids. js/choose.js loads the JSON files in data/,
-      then fills the boxes in. If you are looking for the activities themselves, they are in
-      data/activities.json. Nothing to see here but the furniture.
+      This file is mostly empty boxes with ids. js/choose.js loads the trip from the database
+      (js/trip.js), then fills the boxes in. Nothing to see here but the furniture.
 
     Who else is involved:
       css/style.css   the looks, shared with plan.html
@@ -40,7 +39,7 @@
        anyone who has the address can still open the site. -->
   <meta name="robots" content="noindex">
 
-  <title>Choose activities · Florida planner</title>
+  <title>Choose activities · Trip planner</title>
 
   <!-- An empty icon. Browsers ask for /favicon.ico by themselves, and without this line they
        would log a "not found" error on every visit. -->
@@ -66,7 +65,7 @@
 
   <!-- ===== Top bar: the same on every page, so nobody gets lost ===== -->
   <header class="top">
-    <strong>Florida planner</strong>
+    <strong>Trip planner</strong>
     <!-- aria-current="page" marks the page we are on. Screen readers announce it, and the
          stylesheet uses it to highlight the link. Each page puts it on its own link. -->
     <nav><a href="index.html" aria-current="page">Choose</a><a href="compare.html">Compare</a><a href="plan.html">Our trip</a><a href="projects.html">All trips</a></nav>
@@ -77,7 +76,7 @@
     <h1>What do we want to do?</h1>
     <!-- "About twice as many" is deliberate: having to choose is the whole point of voting.
          Doing everything would need a second holiday, which is a different app. -->
-    <p class="lead">There are about twice as many ideas here as will fit. Vote on each one, <a href="compare.html">compare</a> your scores, then see what works on <a href="plan.html">Our trip</a>.</p>
+    <p class="lead">There are more ideas here than will fit. Vote on each one, <a href="compare.html">compare</a> your scores, then see what works on <a href="plan.html">Our trip</a>.</p>
 
     <!-- Messages from the app, such as "Backup restored" or a warning that votes are not being
          saved. role="status" makes screen readers read new messages aloud. Empty until needed. -->
@@ -106,13 +105,11 @@
       <div id="criteria"></div>
     </details>
 
-    <!-- ===== Names and backup =====
-         Votes and names exist only in this browser. Clearing the browser's data deletes them, and
-         a downloaded backup is the only way to get them back. -->
+    <!-- ===== Trip details, names and backup =====
+         Shared with the family through the database. This browser keeps a copy. -->
     <details class="panel">
-      <summary>Names and backup</summary>
-      <!-- choose.js adds the name fields and the download and restore buttons. When the site is not
-           running on github.io, it also adds a field for the GitHub repository. -->
+      <summary>Trip details, names and backup</summary>
+      <!-- choose.js adds the fields, the sync status, and the download and restore buttons. -->
       <div id="settings"></div>
     </details>
 
@@ -123,7 +120,7 @@
       <!-- Only "All areas" is written here, and its empty value means "no filter". choose.js adds
            the real areas from the data, so a new area appears without touching this file. -->
       <label>Area <select id="f-area"><option value="">All areas</option></select></label>
-      <!-- The values "main" and "light" must match the "type" field in data/activities.json.
+      <!-- The values "main" and "light" must match the "type" field of the activities.
            The planner aims for one of each on a full day. -->
       <label>Type <select id="f-type"><option value="">All</option><option value="main">Main (half day or more)</option><option value="light">Light (1 to 3 hours)</option></select></label>
       <!-- Shows what the selected parent still has to vote on. A card you have just voted on stays
@@ -149,6 +146,9 @@
            opinion and five vote buttons, from "No way" to "Must do". No queue, for once. -->
       <div id="cards" class="cards"></div>
     </div>
+
+    <!-- Activities somebody removed from the trip, each with a "Restore" button. Hidden when empty. -->
+    <details id="removed" class="panel" hidden></details>
   </main>
 
   <!-- Shown only when JavaScript is turned off. Without it, the page would be a set of empty boxes

@@ -1,5 +1,5 @@
 /*
- * map.js: Florida, with a pin for every activity in it.
+ * map.js: the trip's region, with a pin for every activity in it.
  *
  * Draws the map on the Choose and Compare pages, and highlights the pin of the activity you point at.
  * Each page decides what the pin colours mean: one person's votes, or the average.
@@ -11,9 +11,9 @@
  */
 
 /** Map pictures. The policy asks for exactly this address. */
-const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 /** The credit that OpenStreetMap's licence requires. It must stay visible, so never hide it. */
-const CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+export const CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 /** Pin size in pixels. Must match .pin in css/style.css, or pins will point at the neighbours. */
 const PIN = [22, 26];
@@ -44,7 +44,7 @@ export function createMap(element, activities, onPick) {
   // The view must be set before the pins are added, because Leaflet needs it to place them.
   // Dry Tortugas is far out to sea and drags the view west. It is worth it: there is a fort.
   // The larger margin at the bottom keeps the Keys and their names clear of the credit line.
-  map.fitBounds(activities.map(a => [a.lat, a.lng]), { paddingTopLeft: [24, 30], paddingBottomRight: [24, 36] });
+  map.fitBounds(activities.map(a => [a.lat, a.lng]), { paddingTopLeft: [24, 30], paddingBottomRight: [24, 36], maxZoom: 13 });
 
   const pins = new Map(activities.map(a => {
     // Leaflet treats text as HTML, so give it an element holding plain text instead.
@@ -119,7 +119,7 @@ export function createMap(element, activities, onPick) {
     }
   }
 
-  return { highlight, clear, showVotes };
+  return { highlight, clear, showVotes, destroy: () => map.remove() };
 }
 
 /**
@@ -130,7 +130,13 @@ export function createMap(element, activities, onPick) {
  * @returns {object|null} The result of createMap, or null if the map could not be drawn. It is then
  *   hidden, and the rest of the page works without it.
  */
+let stop = null; // switches off the listeners of the previous map, when the page draws a new one
 export function startMap(activities) {
+  stop?.abort();
+  stop = new AbortController();
+  const { signal } = stop;
+  // A trip whose activities were all removed has nothing to put on a map.
+  if (!activities.length) { document.getElementById('map').hidden = true; return null; }
   const $ = id => document.getElementById(id);
   let map = null;
   /** Scroll to the card of the pin that was clicked, and mark it so that it is easy to spot. */
@@ -182,13 +188,13 @@ export function startMap(activities) {
     if (node) map.highlight(node.id.slice(2));
   };
   // Fingers also fire pointerover, when they are only trying to scroll. They use click instead.
-  cards.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') show(e); });
-  cards.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') map.clear(); });
-  cards.addEventListener('click', show);
+  cards.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') show(e); }, { signal });
+  cards.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') map.clear(); }, { signal });
+  cards.addEventListener('click', show, { signal });
   // The same help for people who travel by Tab key.
-  cards.addEventListener('focusin', show);
+  cards.addEventListener('focusin', show, { signal });
   cards.addEventListener('focusout', e => {
     if (e.relatedTarget && !cards.contains(e.relatedTarget)) map.clear();
-  });
+  }, { signal });
   return map;
 }
