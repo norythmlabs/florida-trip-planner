@@ -26,6 +26,8 @@ const SEARCHES = 8;
 const DAY_TRIP = 120, TRANSFER = 240;
 /** The longest acceptable drive between an airport and the first or last hotel. */
 const MAX_AIRPORT = 360;
+/** Sites to find on the map per run. The map service is slow on purpose, and a run may last only 400 seconds. */
+const LOCATE = 25;
 /** How long one run may keep the job for itself. A little more than Supabase's 400 seconds. */
 const LEASE_MS = 7 * 60_000;
 
@@ -83,6 +85,29 @@ export function nameMatch(wanted, found) {
   // Most of our words are there, or the map simply uses a shorter name ("La Pelosa").
   return forward >= 0.6 || (forward >= 0.5 && back === 1) ? forward + back : 0;
 }
+
+/** Words for a kind of place. Maps often leave them out: "Spiaggia di Pittulongu" is just "Pittulongu" there. */
+const KINDS = new Set(('beach island lake pond lagoon river mount mountain park garden gardens museum castle church cathedral cave caves oasis nature reserve '
+  + 'spiaggia isola lago stagno laguna fiume monte parco museo castello chiesa grotta grotte oasi riserva centro storico '
+  + 'playa isla laguna rio parque castillo iglesia cueva praia ilha lagoa parque museu castelo igreja gruta '
+  + 'plage ile lac etang parc jardin musee chateau eglise grotte strand insel see schloss kirche hohle').split(' '));
+
+/**
+ * The part of a name that sets the place apart, or '' if nothing is left to go by.
+ *
+ * @param {string} name
+ * @param {string} town "San Teodoro lagoon" without its kind is only the town, which would put the
+ *   pin on the town square. Such names give ''.
+ */
+export function coreOf(name, town) {
+  // Articles stay: the map service finds "La Cinta", but not "Cinta".
+  const core = name.split(/\s+/).filter(w => !KINDS.has(plain(w))).join(' ').replace(/^(?:(?:di|del|della|de|du|des|do|da|of)\s+)+/i, '');
+  const here = wordsOf(town);
+  return wordsOf(core).every(w => here.includes(w)) ? '' : core;
+}
+
+/** The short name of an area. Claude likes to add an advertisement after a colon. */
+const shortName = s => s.split(/[:;(]| [-–—] /)[0].trim().slice(0, 40);
 
 const oneOf = (x, options, fallback) => (options.includes(x) ? x : fallback);
 
@@ -155,7 +180,7 @@ const answer = (name, items) => ({ type: 'object', additionalProperties: false, 
 const TEXT = { type: 'string' };
 
 const AREAS_SYSTEM = `You plan road trips. Propose good areas to stay for the trip described: towns with hotels, spread so that each one opens up different sights by day trips. Only real towns inside the region and reachable by road.
-Give between 2 and 7 areas, fewer for short trips, the most useful first. Include one close to the airports if possible. "town" is the town's name alone, as a map would show it.`;
+Give between 2 and 7 areas, fewer for short trips, the most useful first. Include one close to the airports if possible. "town" is the town's name alone, as a map would show it. "name" is what travellers call the area, in one to three words, without a description.`;
 
 const SITES_SYSTEM = `You research activities for a trip, using web search. Propose real places to visit within about an hour's drive of the area given.
 Rules:
@@ -193,7 +218,7 @@ export function createResearch({ db, claude, maps, notes = () => null, now = Dat
     for (const a of result) {
       const hits = await maps.search(`${a.town}, ${p.region.country || p.region.label}`, { near: p.region, layers: ['city', 'locality', 'district', 'other'] });
       const hit = hits.find(h => inRegion(h, p.region));
-      if (hit && !found.some(f => distance(f, hit) < 3)) found.push({ id: slug(a.name, taken, `area-${found.length + 1}`), name: a.name.trim().slice(0, 60), lat: hit.lat, lng: hit.lng });
+      if (hit && !found.some(f => distance(f, hit) < 3)) found.push({ id: slug(shortName(a.name), taken, `area-${found.length + 1}`), name: shortName(a.name) || a.town, lat: hit.lat, lng: hit.lng });
     }
     // Only areas with a road to both airports. An island without a bridge is lovely, but not a road trip.
     const table = await maps.matrix([p.airports.arrival, p.airports.departure, ...found]);
@@ -234,28 +259,44 @@ export function createResearch({ db, claude, maps, notes = () => null, now = Dat
 
   /** Find one site on the map: inside the region, with the right name, and not the bus stop named after it. */
   async function find(site, area, region) {
-    const names = [...new Set([site.name, site.localName].filter(Boolean))];
-    for (const text of [...names.map(n => `${n}, ${site.town}`), ...names]) {
+    // Notes in brackets, such as "(old town)", only confuse the search.
+    const names = [...new Set([site.name, site.localName ?? ''].map(n => n.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean))];
+    const search = async (text, score) => {
       const [best] = (await maps.search(text, { near: area }))
         .filter(h => inRegion(h, region) && !['highway', 'public_transport', 'railway'].includes(h.kind))
-        .map(h => ({ ...h, match: Math.max(...names.map(n => nameMatch(n, h.name))) }))
-        .filter(h => h.match).sort((a, b) => b.match - a.match);
-      if (best) return { ...site, lat: best.lat, lng: best.lng };
+        .map(h => ({ ...h, match: score(h.name) })).filter(h => h.match).sort((a, b) => b.match - a.match);
+      return best && { ...site, lat: best.lat, lng: best.lng };
+    };
+    for (const text of [...names.map(n => `${n}, ${site.town}`), ...names]) {
+      const hit = await search(text, found => Math.max(...names.map(n => nameMatch(n, found))));
+      if (hit) return hit;
+    }
+    // Last chance: the name without its kind. Less to go by, so every word must be there, the result
+    // may hardly add any, and shops named after the beach do not count.
+    for (const core of new Set(names.map(n => coreOf(n, `${site.town} ${area.name}`)).filter(Boolean))) {
+      const hit = await search(core, found => {
+        const have = wordsOf(found), want = wordsOf(core);
+        return want.every(w => have.includes(w)) && want.length / have.length >= 0.5 ? want.length / have.length : 0;
+      });
+      if (hit) return hit;
     }
     // Not on the map under that name. A missing activity is better than a pin in the wrong town.
     return null;
   }
 
-  /** Step 3: coordinates and driving times. A site must be a day trip away from at least one area. */
+  /**
+   * Step 3: coordinates and driving times. A site must be a day trip away from at least one area.
+   * Comes back to itself until every site has been looked up, then works out the driving times.
+   */
   async function locate(p, job) {
-    const { areas: all, sites: raw } = job.state;
-    const found = [];
-    // Five at a time: polite to a free service, and still done before the coffee is cold.
-    for (let i = 0; i < raw.length; i += 5) {
-      found.push(...await Promise.all(raw.slice(i, i + 5).map(s => find(s, all.find(a => a.id === s.areaId), p.region))));
+    const { areas: all, sites: raw, at = 0, found: before = [] } = job.state;
+    const batch = await Promise.all(raw.slice(at, at + LOCATE).map(s => find(s, all.find(a => a.id === s.areaId), p.region)));
+    const found = [...before, ...batch.filter(Boolean)];
+    if (at + LOCATE < raw.length) {
+      return { next: 'locate', progress: `${at + LOCATE} of ${raw.length} places`, state: { ...job.state, at: at + LOCATE, found } };
     }
     // Two names at the very same spot are nearly always one place.
-    const located = found.filter(Boolean).filter((s, i, a) => !a.slice(0, i).some(o => distance(o, s) < 0.03));
+    const located = found.filter((s, i, a) => !a.slice(0, i).some(o => distance(o, s) < 0.03));
     // Everyone's first choice, then everyone's second, so that no area fills the list by itself.
     located.sort((a, b) => a.rank - b.rank);
 
@@ -281,7 +322,9 @@ export function createResearch({ db, claude, maps, notes = () => null, now = Dat
     const last = oneAirport ? 'arrival' : 'departure';
     // Usually two hours, but a remote region needs more, or no route would ever be allowed.
     const closest = Math.min(...all.map(a => Math.max(time('arrival', a.id), time(last, a.id))));
-    const names = Object.fromEntries(all.map(a => [a.id, a.name]));
+    const names = Object.fromEntries(all.map(a => [a.id, shortName(a.name)]));
+    // Listed under the area it is quickest to reach from, which is not always where Claude found it.
+    const nearest = id => all.reduce((best, a) => (time(a.id, id) < time(best.id, id) ? a : best)).id;
     const checked = new Date(now()).toISOString().slice(0, 10);
     return { next: 'score', progress: `${chosen.length} places`, state: {
       places: {
@@ -290,7 +333,7 @@ export function createResearch({ db, claude, maps, notes = () => null, now = Dat
         limits: { dayTrip: DAY_TRIP, transfer: TRANSFER, airport: Math.max(120, closest + 30), minNights: 2, maxBases: 5 },
         bases: names, edges: kept,
       },
-      activities: chosen.map(({ areaId, rank, town, localName, ...s }) => ({ ...s, area: names[areaId], place: s.id, checked })),
+      activities: chosen.map(({ areaId, rank, town, localName, ...s }) => ({ ...s, area: names[nearest(s.id)], place: s.id, checked })),
     } };
   }
 

@@ -8,14 +8,33 @@ const HOST = 'https://api.heigit.org';
 /** The service accepts at most this many origin x destination pairs in one request. */
 const MAX_PAIRS = 3500;
 
-/** @param {{ key: string, fetch?: Function }} options `fetch` can be replaced in tests. */
-export function createMaps({ key, fetch = globalThis.fetch }) {
+/**
+ * Time between two requests. The service refuses keys that ask too much in a minute (error 429): 75
+ * places at full speed got about 85 answers and then a closed door.
+ */
+const GAP_MS = 750;
+/** How long everyone waits after a 429, and how often one request may be told to wait. */
+const PAUSE_MS = 15_000, MAX_PAUSES = 5;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+/** @param {{ key: string, fetch?: Function, gap?: number, pause?: number }} options Tests replace `fetch` and shorten the waits. */
+export function createMaps({ key, fetch = globalThis.fetch, gap = GAP_MS, pause = PAUSE_MS }) {
+  let free = 0; // when the next request may leave, shared by all of them, like a ticket queue
+  async function turn() {
+    const at = Math.max(free, Date.now());
+    free = at + gap;
+    await sleep(at - Date.now());
+  }
   async function get(url, init = {}) {
+    let pauses = 0;
     for (let attempt = 1; ; attempt++) {
+      await turn();
       const r = await fetch(url, { ...init, headers: { Authorization: key, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) });
       if (r.ok) return r.json();
-      // Too fast, or a hiccup on their side: wait a little and try again, twice.
-      if (attempt < 3 && (r.status === 429 || r.status >= 500)) { await new Promise(done => setTimeout(done, 1500 * attempt)); continue; }
+      // Too fast: everybody waits, not only this request, or the others would keep the door closed.
+      if (r.status === 429 && pauses < MAX_PAUSES) { pauses++; attempt--; free = Math.max(free, Date.now() + pause); continue; }
+      // A hiccup on their side: try again, twice.
+      if (r.status >= 500 && attempt < 3) { await sleep(1500 * attempt); continue; }
       throw Object.assign(new Error(`The map service answered ${r.status}`), { map: true, status: r.status });
     }
   }

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createClaude } from '../supabase/functions/research/claude.js';
 import { createMaps } from '../supabase/functions/research/maps.js';
 import { toScores } from '../supabase/functions/research/scoring.js';
-import { createResearch, edgesOf, filterSites, nameMatch, slug, travellersText, wantedSites } from '../supabase/functions/research/steps.js';
+import { coreOf, createResearch, edgesOf, filterSites, nameMatch, slug, travellersText, wantedSites } from '../supabase/functions/research/steps.js';
 import { criteriaFor } from '../js/project-form.js';
 import { bestPlans, combine, driveTimes } from '../js/planner.js';
 
@@ -201,6 +201,14 @@ test('a map result must have the right name', () => {
   assert.ok(nameMatch('Pena Palace', 'Pena Palace') > nameMatch('Pena Palace', 'Viewpoint of Pena Palace'));
 });
 
+test('the distinctive part of a name, unless that is only the town', () => {
+  assert.equal(coreOf('Spiaggia di Pittulongu', 'Olbia'), 'Pittulongu');
+  assert.equal(coreOf('Spiaggia La Cinta', 'San Teodoro'), 'La Cinta');
+  assert.equal(coreOf('Oasi di Biderosa', 'Orosei'), 'Biderosa');
+  assert.equal(coreOf('Stagno di San Teodoro', 'San Teodoro'), '');
+  assert.equal(coreOf('Museum', 'Olbia'), '');
+});
+
 test('small helpers', () => {
   const taken = new Set(['arrival']);
   assert.equal(slug('Château d’If!', taken, 'site-1'), 'chateau-dif');
@@ -257,9 +265,27 @@ test('Claude: an unusable answer is retried once, an API error is not', async ()
   assert.equal(c.calls.length, 1);
 });
 
+test('maps: when the service says "too fast", the request waits and is asked again', async () => {
+  let n = 0;
+  const maps = createMaps({ key: 'k', gap: 0, pause: 5, fetch: async () => (++n < 4 ? new Response('', { status: 429 }) : Response.json({ features: [] })) });
+  assert.deepEqual(await maps.search('x'), []);
+  assert.equal(n, 4);
+  // But not for ever: when the day's limit is used up, waiting does not help.
+  await assert.rejects(createMaps({ key: 'k', gap: 0, pause: 1, fetch: async () => new Response('', { status: 429 }) }).search('x'), e => e.map && e.status === 429);
+});
+
+test('a long list of places is looked up in several runs, each place once', async () => {
+  const { db, r, maps } = setup(a => Array.from({ length: 15 }, (_, i) => site(`${a} sight ${i}`)));
+  await r.create(ID, { ...input, end: '2030-06-20', extraRatio: 300 });
+  assert.equal(await runAll(r), 6, 'locate takes two runs for 30 places');
+  assert.equal(db.t.projects[ID].status, 'ready');
+  const asked = maps.searches.filter(s => /sight/.test(s));
+  assert.equal(new Set(asked).size, asked.length);
+});
+
 test('maps: large tables are split, and missing roads stay missing', async () => {
   const calls = [];
-  const maps = createMaps({ key: 'k', fetch: async (url, init) => {
+  const maps = createMaps({ key: 'k', gap: 0, fetch: async (url, init) => {
     const { locations, sources } = JSON.parse(init.body);
     calls.push(sources.length);
     assert.ok(sources.length * locations.length <= 3500);
