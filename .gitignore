@@ -2,3 +2,6 @@ node_modules/
 _site/
 .env
 florida-votes-*.json
+
+# Notes the Supabase command line keeps about this computer.
+supabase/.temp/

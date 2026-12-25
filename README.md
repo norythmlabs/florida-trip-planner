@@ -21,7 +21,7 @@ A small website for planning family road trips: Claude finds places to stay and 
    - `OPENROUTESERVICE_API_KEY`: a free key from [openrouteservice](https://openrouteservice.org/), for places and driving times.
    - `ALLOWED_EMAIL`: the email of the family user. Nobody else can start research.
    - `FAMILY_CONTEXT` (optional): private notes about the family, used when scoring the Florida trip.
-2. In this folder, run `npx supabase login`, then `npx supabase functions deploy research --use-api --project-ref <your project's reference>`.
+2. In this folder, run `npx supabase login`, then `npx supabase functions deploy research --use-api --remote=<your project's reference>`.
 
 ### Website
 
